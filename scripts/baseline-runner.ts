@@ -3,6 +3,7 @@ import postgres from 'postgres';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { prepareProductionBaselineInvocation } from './baseline-production-guard';
 
 type Mode = 'preflight' | 'apply';
 
@@ -10,7 +11,7 @@ type Target = {
   host: string;
   database: string;
   user: string;
-  environment: 'preview' | 'development' | 'disposable';
+  environment: 'preview' | 'development' | 'disposable' | 'production';
 };
 
 const LOCK_KEY = 7_382_914_021;
@@ -43,8 +44,8 @@ function parseArgs(argv: string[]): { mode: Mode; target: Target; confirmation?:
   const user = values.get('--expected-user');
   const environment = values.get('--target-environment');
   if (!host || !database || !user ||
-      (environment !== 'preview' && environment !== 'development' && environment !== 'disposable')) {
-    throw new Error('Expected host, database, user, and target environment (preview|development|disposable) are required.');
+      (environment !== 'preview' && environment !== 'development' && environment !== 'disposable' && environment !== 'production')) {
+    throw new Error('Expected host, database, user, and target environment (preview|development|disposable|production) are required.');
   }
   if ([...values.keys()].some((key) => !['--mode', '--expected-host', '--expected-database', '--expected-user', '--target-environment', '--confirm-database'].includes(key))) {
     throw new Error('Unknown argument.');
@@ -57,8 +58,14 @@ function parseArgs(argv: string[]): { mode: Mode; target: Target; confirmation?:
   return { mode, target: { host, database, user, environment }, confirmation };
 }
 
-function validateTarget(urlString: string, target: Target, vercelEnv?: string): URL {
-  if (vercelEnv?.toLowerCase() === 'production') throw new Error('Production target is always refused.');
+function validateTarget(urlString: string, target: Target, vercelEnv?: string, manualProductionAuthorization = false): URL {
+  if (target.environment === 'production' && !manualProductionAuthorization) {
+    throw new Error('Production target is refused by the general runner; use the guarded manual Production entrypoint.');
+  }
+  if (vercelEnv?.toLowerCase() === 'production' &&
+      (!manualProductionAuthorization || target.environment !== 'production')) {
+    throw new Error('Production environment cannot be used with the general baseline runner.');
+  }
   if (target.environment !== 'disposable' && !vercelEnv) {
     throw new Error('VERCEL_ENV must be set for preview/development targets; use disposable only for local test databases.');
   }
@@ -184,11 +191,15 @@ async function verifyResult(sql: ReturnType<typeof postgres>): Promise<void> {
   if (!isCompleteBaseline(state)) throw new Error('Migration metadata or final application schema verification failed.');
 }
 
-export async function runBaseline(args: string[], env: NodeJS.ProcessEnv = process.env): Promise<void> {
+async function runBaselineInternal(
+  args: string[],
+  env: NodeJS.ProcessEnv,
+  manualProductionAuthorization: boolean,
+): Promise<void> {
   const { mode, target } = parseArgs(args);
   const connectionUrl = env.BASELINE_DATABASE_URL;
   if (!connectionUrl?.trim()) throw new Error('BASELINE_DATABASE_URL is required.');
-  const url = validateTarget(connectionUrl, target, env.VERCEL_ENV);
+  const url = validateTarget(connectionUrl, target, env.VERCEL_ENV, manualProductionAuthorization);
   const remote = !['localhost', '127.0.0.1', '::1'].includes(url.hostname);
   const sql = postgres(connectionUrl, {
     max: 1,
@@ -251,6 +262,15 @@ export async function runBaseline(args: string[], env: NodeJS.ProcessEnv = proce
     }
     await sql.end({ timeout: 5 });
   }
+}
+
+export async function runBaseline(args: string[], env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  return runBaselineInternal(args, env, false);
+}
+
+export async function runProductionBaseline(args: string[], env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  const invocation = prepareProductionBaselineInvocation(args, env);
+  return runBaselineInternal(invocation.runnerArgs, invocation.runnerEnvironment, true);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

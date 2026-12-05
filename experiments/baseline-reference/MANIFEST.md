@@ -1,8 +1,8 @@
 # Experimental migration reference — static manifest
 
-This is an unexecuted experimental copy through `0017`, not a validated baseline. No schema, data, or historical equivalence is asserted. No snapshots are included. The config's schema path points at the current application schema, not a verified 0017 schema; do not use this copy to generate migrations.
+At the time this manifest was written, this was an unexecuted experimental copy through `0017`, not a validated baseline. Subsequent execution evidence is recorded in the dated addendum below. No schema, data, or historical equivalence is asserted. No snapshots are included. The config's schema path points at the current application schema, not a verified 0017 schema; do not use this copy to generate migrations.
 
-Before any future connection or migration, a separately authorized identity preflight is required: verify the intended disposable server/container, endpoint and port, database, user, and write scope; stop on any discrepancy. The historical SQL explicitly references `public`, so changing `search_path` alone is insufficient. The required environment URL only prevents an implicit fallback; it does not prevent access to an arbitrary database. No database was accessed for this artifact.
+Before any future connection or migration, a separately authorized identity preflight is required: verify the intended disposable server/container, endpoint and port, database, user, and write scope; stop on any discrepancy. The historical SQL explicitly references `public`, so changing `search_path` alone is insufficient. The required environment URL only prevents an implicit fallback; it does not prevent access to an arbitrary database. No database was accessed to create this manifest/copy; subsequent executions are recorded in the dated addendum below.
 
 The config uses `BASELINE_REFERENCE_DATABASE_URL` and the experimental migration directory; its paths are relative to the project root. It throws when the URL is missing or blank.
 
@@ -11,7 +11,7 @@ The config uses `BASELINE_REFERENCE_DATABASE_URL` and the experimental migration
 - Copy `0001`: remove the `DO` block adding `stock_movements_created_by_users_id_fk`; copy `0002` retains its existing matching FK after `users` is created.
 - Copy `0002`: remove duplicate `CREATE TABLE stock_movements`, `products.is_visible` addition, `stock_movements_variant_id_product_variants_id_fk`, and indexes `stock_movements_variant_id_idx` and `stock_movements_created_at_idx`, plus their associated statement breakpoints. These are supplied by `0001`.
 - Copy journal: remove entries `0018`, `0019`, and `0020`; retain all fields of entries `0000`–`0017`.
-- All remaining copied SQL bytes are unchanged. These observations do not establish that replay will succeed or match any other database.
+- All remaining copied SQL bytes are unchanged. At the time of writing, these observations did not establish that replay would succeed or match any other database; see the dated addendum for subsequent execution evidence and its limits.
 
 ## SHA-256
 
@@ -38,3 +38,16 @@ Original paths are relative to `src/drizzle/migrations/`; copy paths are relativ
 | 0016_normalize_product_variant_options.sql | fbec2aa11190520b5c9e52756b5f89afcb8accfa00374fc97b6dc0ab9fb984c1 | same |
 | 0017_nosy_kid_colt.sql | 32e406a67a9b3340d5e87a24e75a58a10bd152e2c79df7e4723b55b10ca41d87 | same |
 | meta/_journal.json | ebc2a2980bd486f1b78018838d6ceb3c35ec685eac3a3fbd2509b64956e8263d | 7c3f9236fb82827b82aa98cc8199b6ca88e6e8f196a55cfb3495d00bd7cc2dc0 |
+
+## Subsequent validation addendum — 2026-11-07
+
+- After this manifest was written, the corrected `0000`–`0017` copy was replayed on disposable PostgreSQL 16.14 targets, followed by the original application migrations `0018`–`0020`. The recorded checks observed 21 migration-history entries through timestamp `1792497100143`, 27 application tables, and both payment tables. Repeated normalized schema dumps matched. See `BASELINE-CANDIDATE.md` for the detailed evidence and its limits.
+- The Preview-only Vercel bootstrap was subsequently executed against Neon Preview PostgreSQL 18.6 on branch `preview/chore/initial-project-import`. A read-only post-apply check observed the same 21 entries through `1792497100143`, 27 public tables, and `order_payments`/`payment_exceptions`.
+- These runs provide repeatability evidence for the documented experimental replay on those targets only. They do **not** establish historical equivalence, approve this as a Production baseline, prove adoption of an existing application schema, or constitute an independent restore test. Neon Production/main was not modified.
+- The two explicit corrections listed above remain part of the experimental copy and require owner/DBA review before any Production use. The production-rejecting guard in `scripts/baseline-runner.ts` remains intentional; do not enable the Preview hook in Production.
+
+## Production execution addendum — 2026-12-05
+
+- After a manual snapshot and explicit authorization, the dedicated guarded entrypoint applied the baseline to Neon Production `main` / `neondb`. The read-only post-check observed PostgreSQL 18.7, 21 migration-history entries through `1792497100143`, 27 public tables, and `order_payments` / `payment_exceptions`.
+- A separate read-only count observed zero products, categories, product images, and users. The empty catalog is intentional; no demo seed was run.
+- This later execution supersedes the November 7 statement that Production/main had not been modified. It records a successful application and current observed counts; it does **not** establish historical equivalence, certify the experimental baseline, or validate adoption of any pre-existing application database. Keep the manual Production entrypoint separate from the Preview build hook.
