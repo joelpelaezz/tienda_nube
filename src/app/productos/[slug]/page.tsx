@@ -16,7 +16,8 @@ import Image from 'next/image';
 import { formatPrice } from '@/lib/utils/format';
 import type { ProductCardData, ProductDetailData } from '@/types/product';
 import type { Metadata } from 'next';
-import { getPaymentMethods, getSettings } from '@/app/admin/configuracion/actions';
+import { getSettings } from '@/app/admin/configuracion/actions';
+import { getStorePaymentMethods } from '@/lib/store-payments';
 import { getPublicShippingMethods } from '@/lib/public-shipping';
 import { getPricePresentation, isSellablePrice } from '@/lib/products/pricing';
 
@@ -199,19 +200,13 @@ export default async function ProductPage({ params }: ProductPageProps) {
   const variants = await getVariants(product.id);
   const variantStockMap = await getVariantStockMap(product.id, product.productType);
   const relatedProducts = await getRelatedProducts(product.id);
-  let paymentMethods: Awaited<ReturnType<typeof getPaymentMethods>> = [];
-  try {
-    paymentMethods = await getPaymentMethods();
-  } catch {
-    // Table may not exist yet during build
-  }
-  const activePaymentMethods = paymentMethods.filter(m => m.isActive);
+  const shareSettings = await getSettings();
+  const activePaymentMethods = await getStorePaymentMethods(shareSettings);
   const transferPayment = activePaymentMethods.find((method) => method.id === 'transferencia');
   const hasTransferPayment = transferPayment != null;
   const hasInstallmentsPayment = activePaymentMethods.some((method) => method.type === 'card' || method.type === 'card_credit');
   const shippingMethods = await getPublicShippingMethods();
   const hasActiveShippingMethod = shippingMethods.length > 0;
-  const shareSettings = await getSettings();
   const publicSiteUrl = shareSettings.publicSiteUrl;
   const shareUrl = `${publicSiteUrl}/productos/${product.slug}/`;
   const shareText = shareSettings.socialShareText.replace('{product}', product.name);
@@ -292,7 +287,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
                   <div className="detalle-price-single detalle-price-consult">Consultar precio</div>
                 )}
 
-                {isSellablePrice(productPresentation.finalPrice) && isSellablePrice(product.priceTransfer) && hasTransferPayment && (
+                {variants.length === 0 && isSellablePrice(productPresentation.finalPrice) && isSellablePrice(product.priceTransfer) && product.priceTransfer < productPresentation.finalPrice && hasTransferPayment && (
                   <div className="detalle-price-transfer">
                     {formatPrice(product.priceTransfer)} CON TRANSFERENCIA O DEPÓSITO
                   </div>

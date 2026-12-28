@@ -10,7 +10,8 @@ import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import CartDrawer from '@/components/CartDrawer';
 import { useCartStore } from '@/lib/store';
-import { createOrder, validateCoupon, type CouponValidation } from './actions';
+import { createOrder, getCartPrices, validateCoupon, type CouponValidation } from './actions';
+import { PAYMENT_METHOD_LABELS, getCheckoutMethods, getCheckoutTotals, type CheckoutPaymentMethod } from '@/lib/checkout-totals';
 import { formatPrice } from '@/lib/utils/format';
 import { initMercadoPago, Wallet } from '@mercadopago/sdk-react';
 import TrackedWhatsAppLink from '@/components/TrackedWhatsAppLink';
@@ -28,22 +29,35 @@ type ShippingQuote = {
   estimatedDays: string | null;
 };
 
+async function fetchShippingQuotes(postalCode: string, subtotal: number): Promise<ShippingQuote[]> {
+  const response = await fetch('/api/shipping/quote', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ postalCode, subtotal }),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'No pudimos calcular el envío.');
+  if (!result.quotes.length) throw new Error('No hay medios de envío disponibles para este código postal.');
+  return result.quotes;
+}
+
 export default function CheckoutPage() {
   const router = useRouter();
-  const { items, clearCart } = useCartStore();
+  const { items, clearCart, updatePrices } = useCartStore();
   const [step, setStep] = useState<'form' | 'payment'>('form');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [orderId, setOrderId] = useState<number | null>(null);
+  const [redirecting, setRedirecting] = useState(false);
+  const [chosenMethod, setChosenMethod] = useState<CheckoutPaymentMethod | null>(null);
   const [orderNumber, setOrderNumber] = useState('');
   const [orderTotal, setOrderTotal] = useState<number>(0);
-  const [orderDiscount, setOrderDiscount] = useState<number>(0);
   const [preferenceId, setPreferenceId] = useState('');
   const [coupon, setCoupon] = useState<CouponValidation | null>(null);
   const [couponInput, setCouponInput] = useState('');
   const [couponLoading, setCouponLoading] = useState(false);
   const [couponExpanded, setCouponExpanded] = useState(false);
   const [shippingQuotes, setShippingQuotes] = useState<ShippingQuote[]>([]);
+  const [quotedTotal, setQuotedTotal] = useState(0);
   const [shippingLoading, setShippingLoading] = useState(false);
   const [shippingError, setShippingError] = useState('');
   const [selectedShippingMethod, setSelectedShippingMethod] = useState('');
@@ -62,7 +76,7 @@ export default function CheckoutPage() {
     checkoutNoteRequired: boolean;
     checkoutTrackingMessage: string;
     whatsappMessageTemplate: string;
-    paymentMethods: Array<{ id: string; name: string; type: string }>;
+    paymentMethods: Array<{ id: string; name: string; type: string; discountPercent?: number | null }>;
   }>({
     paymentMpEnabled: false,
     paymentWhatsappEnabled: false,
@@ -90,15 +104,43 @@ export default function CheckoutPage() {
     postalCode: '',
   });
 
-  const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const discount = coupon?.valid && coupon.type === 'percent'
-    ? Math.round(subtotal * (coupon.discountValue / 100))
-    : coupon?.valid && coupon.type === 'fixed'
-    ? Math.min(coupon.discountValue, subtotal)
-    : 0;
-  const total = subtotal - discount;
+  const availableMethods = getCheckoutMethods(storeSettings.paymentMethods.map((method) => method.id), storeSettings);
+  const paymentMethod = chosenMethod && availableMethods.includes(chosenMethod) ? chosenMethod : availableMethods[0] ?? null;
+  const totalsFor = (method: CheckoutPaymentMethod) => getCheckoutTotals(items, {
+    method,
+    transferDiscountPercent: storeSettings.paymentMethods.find(({ id }) => id === 'transferencia')?.discountPercent ?? null,
+    coupon: coupon?.valid ? coupon : null,
+  });
+  const { unitPrices, subtotal, discount, total } = totalsFor(paymentMethod ?? 'whatsapp');
   const selectedShippingQuote = shippingQuotes.find((quote) => quote.methodCode === selectedShippingMethod);
   const totalWithShipping = total + (selectedShippingQuote?.cost || 0);
+
+  // The free shipping threshold depends on the total, which changes with the method, the coupon and the cart.
+  const shippingIsStale = shippingQuotes.length > 0 && quotedTotal !== total;
+  useEffect(() => {
+    if (!shippingIsStale) return;
+    let active = true;
+    fetchShippingQuotes(form.postalCode, total)
+      .then((quotes) => {
+        if (!active) return;
+        setShippingQuotes(quotes);
+        setQuotedTotal(total);
+        setSelectedShippingMethod((current) => quotes.some((quote) => quote.methodCode === current) ? current : quotes[0].methodCode);
+      })
+      .catch((cause: Error) => {
+        if (!active) return;
+        setShippingQuotes([]);
+        setSelectedShippingMethod('');
+        setShippingError(cause.message);
+      });
+    return () => { active = false; };
+  }, [shippingIsStale, total, form.postalCode]);
+
+  // The cart may keep prices from an earlier visit.
+  useEffect(() => {
+    const saved = useCartStore.getState().items.map(({ id, variantId }) => ({ id, variantId }));
+    if (saved.length > 0) getCartPrices(saved).then(updatePrices).catch(() => undefined);
+  }, [updatePrices]);
 
   // Initialize Mercado Pago + load store settings
   useEffect(() => {
@@ -161,16 +203,10 @@ export default function CheckoutPage() {
     setShippingQuotes([]);
     setSelectedShippingMethod('');
     try {
-      const response = await fetch('/api/shipping/quote', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ postalCode: form.postalCode, subtotal: total }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'No pudimos calcular el envío.');
-      if (!result.quotes.length) throw new Error('No hay medios de envío disponibles para este código postal.');
-      setShippingQuotes(result.quotes);
-      setSelectedShippingMethod(result.quotes[0].methodCode);
+      const quotes = await fetchShippingQuotes(form.postalCode, total);
+      setShippingQuotes(quotes);
+      setQuotedTotal(total);
+      setSelectedShippingMethod(quotes[0].methodCode);
     } catch (shippingError) {
       setShippingError(shippingError instanceof Error ? shippingError.message : 'No pudimos calcular el envío.');
     } finally {
@@ -182,7 +218,7 @@ export default function CheckoutPage() {
     const number = storeSettings.whatsappNumber.replace(/\D/g, '');
     if (!number) return '';
     const itemsSummary = items
-      .map((item) => `• ${item.name}${item.variant ? ` (${item.variant})` : ''} x${item.quantity} — ${formatPrice(item.price * item.quantity)}`)
+      .map((item, index) => `• ${item.name}${item.variant ? ` (${item.variant})` : ''} x${item.quantity} — ${formatPrice(unitPrices[index] * item.quantity)}`)
       .join('\n');
     const message = [
       storeSettings.whatsappMessageTemplate,
@@ -196,6 +232,7 @@ export default function CheckoutPage() {
       'Productos:',
       itemsSummary,
       '',
+      paymentMethod === 'transferencia' ? 'Pago: Transferencia' : '',
       `Total: ${formatPrice(referenceTotal)}`,
     ].filter(Boolean).join('\n');
     return `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
@@ -216,13 +253,8 @@ export default function CheckoutPage() {
     setError('');
 
     try {
-      const hasWhatsappCheckout = storeSettings.paymentWhatsappEnabled &&
-        storeSettings.whatsappCheckoutEnabled &&
-        Boolean(storeSettings.whatsappNumber) &&
-        storeSettings.whatsappOrderMode !== 'quick';
-      if (!storeSettings.paymentMpEnabled && !hasWhatsappCheckout) {
+      if (!paymentMethod) {
         setError('No hay medios de pago habilitados. Comunicate con la tienda.');
-        setLoading(false);
         return;
       }
 
@@ -230,14 +262,27 @@ export default function CheckoutPage() {
         { ...form, shippingMethod: selectedShippingMethod },
         items,
         coupon?.valid ? coupon.code : null,
+        paymentMethod,
+        totalWithShipping,
       );
-      setOrderId(result.orderId);
+      if (!result.ok) {
+        setError(result.error);
+        updatePrices(await getCartPrices(items.map(({ id, variantId }) => ({ id, variantId }))));
+        return;
+      }
       setOrderNumber(result.orderNumber);
       setOrderTotal(result.total);
-      setOrderDiscount(result.discount ?? 0);
+
+      if (paymentMethod === 'transferencia') {
+        // The bank details live on a page of their own, so the customer can reload it.
+        setRedirecting(true);
+        clearCart();
+        router.push(`/checkout/gracias?order=${result.orderId}`);
+        return;
+      }
 
       // ── Mercado Pago preference (only if MP payments are enabled) ──
-      const mpEnabled = storeSettings.paymentMpEnabled &&
+      const mpEnabled = paymentMethod === 'mercadopago' &&
         process.env.NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY !== 'TEST-xxxxxxxxxxxxxxxxxxxx';
       if (mpEnabled) {
         // C4-TRACE: the server derives the payment amount from the saved order only.
@@ -267,6 +312,16 @@ export default function CheckoutPage() {
   const updateForm = (field: string, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }));
   };
+
+  if (redirecting) {
+    return (
+      <>
+        <Header />
+        <main className="container py-16 text-center" role="status">Preparando los datos para transferir...</main>
+        <Footer />
+      </>
+    );
+  }
 
   if (items.length === 0) {
     return (
@@ -374,7 +429,7 @@ export default function CheckoutPage() {
                   </div>
 
                   {/* Mercado Pago payment box (only if enabled) */}
-                  {storeSettings.paymentMpEnabled && (
+                  {paymentMethod === 'mercadopago' && (
                     <div className="ch-payment-box">
                       {preferenceId ? (
                         <Wallet initialization={{ preferenceId }} />
@@ -534,11 +589,35 @@ export default function CheckoutPage() {
                     </div>
                   )}
 
-                  {error && <div className="ch-error">{error}</div>}
+                  {availableMethods.length > 0 && (
+                    <fieldset className="ch-payment-methods">
+                      <legend className="ch-subtitle">Medio de pago</legend>
+                      <div className="ch-shipping-options">
+                        {availableMethods.map((method) => (
+                          <label key={method} className="ch-shipping-option">
+                            <input
+                              type="radio"
+                              name="paymentMethod"
+                              checked={paymentMethod === method}
+                              onChange={() => setChosenMethod(method)}
+                            />
+                            <span>{PAYMENT_METHOD_LABELS[method]}</span>
+                            <strong>{formatPrice(totalsFor(method).total)}</strong>
+                          </label>
+                        ))}
+                      </div>
+                      <p className="ch-payment-hint">
+                        {selectedShippingQuote ? 'Precios sin el envío. ' : ''}
+                        {paymentMethod === 'transferencia' && 'Al continuar te mostramos los datos de la cuenta.'}
+                      </p>
+                    </fieldset>
+                  )}
 
-                  {!(storeSettings.paymentWhatsappEnabled && storeSettings.whatsappCheckoutEnabled &&
-                    storeSettings.whatsappOrderMode === 'quick' && storeSettings.whatsappNumber) && (
-                    <button type="submit" className="ch-btn ch-btn-primary ch-btn-full" disabled={loading}>
+                  {error && <div className="ch-error" role="alert">{error}</div>}
+
+                  {(availableMethods.length > 0 || !(storeSettings.paymentWhatsappEnabled && storeSettings.whatsappCheckoutEnabled &&
+                    storeSettings.whatsappOrderMode === 'quick' && storeSettings.whatsappNumber)) && (
+                    <button type="submit" className="ch-btn ch-btn-primary ch-btn-full" disabled={loading || shippingIsStale}>
                       {loading ? 'Procesando...' : 'Continuar'}
                     </button>
                   )}
@@ -567,7 +646,7 @@ export default function CheckoutPage() {
               <div className="ch-summary-card">
                 <h2 className="ch-summary-title">Tu pedido</h2>
                 <div className="ch-summary-items">
-                  {items.map((item) => (
+                  {items.map((item, index) => (
                     <div key={`${item.id}-${item.variant}`} className="ch-summary-item">
                       <div className="ch-summary-item-img">
                         {item.imageUrl ? (
@@ -584,7 +663,7 @@ export default function CheckoutPage() {
                         <span className="ch-summary-item-qty">x{item.quantity}</span>
                       </div>
                       <span className="ch-summary-item-price">
-                        {formatPrice(item.price * item.quantity)}
+                        {formatPrice(unitPrices[index] * item.quantity)}
                       </span>
                     </div>
                   ))}

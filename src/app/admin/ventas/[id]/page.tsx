@@ -2,10 +2,11 @@ import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { db } from '@/lib/db';
-import { orders, orderPayments, orderItems, customers, productImages } from '@/drizzle/schema';
+import { orders, orderPayments, orderItems, customers, productImages, productVariants } from '@/drizzle/schema';
 import { eq, asc, inArray } from 'drizzle-orm';
 import { getStatusBadgeClass, getStatusLabel } from '@/lib/orders/status';
 import { formatPrice } from '@/lib/utils/format';
+import { PAYMENT_METHOD_LABELS, isCheckoutPaymentMethod } from '@/lib/checkout-totals';
 import OrderStatusForm from './OrderStatusForm';
 import PrintButton from './PrintButton';
 
@@ -35,8 +36,10 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
       quantity: orderItems.quantity,
       unitPrice: orderItems.unitPrice,
       productId: orderItems.productId,
+      variantName: productVariants.name,
     })
       .from(orderItems)
+      .leftJoin(productVariants, eq(productVariants.id, orderItems.variantId))
       .where(eq(orderItems.orderId, orderId)),
     order.customerId
       ? db.select().from(customers).where(eq(customers.id, order.customerId)).then(r => r[0])
@@ -101,7 +104,7 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
                   )}
                 </div>
                 <div className="admin-detail-item-info">
-                  <div className="admin-detail-item-name">{item.productName}</div>
+                  <div className="admin-detail-item-name">{item.productName}{item.variantName ? ` (${item.variantName})` : ''}</div>
                   <div className="admin-detail-item-qty">x{item.quantity}</div>
                 </div>
                 <div className="admin-detail-item-price">
@@ -178,7 +181,9 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
             ))}
             <div className="admin-detail-row">
               <span className="admin-detail-row-label">Método</span>
-              <span className="admin-detail-row-value">{order.mpPaymentId || payments.length > 0 ? 'Mercado Pago' : 'Sin pago online registrado'}</span>
+              <span className="admin-detail-row-value">{order.mpPaymentId || payments.length > 0
+                ? 'Mercado Pago'
+                : isCheckoutPaymentMethod(order.paymentMethod) ? PAYMENT_METHOD_LABELS[order.paymentMethod] : 'Sin pago online registrado'}</span>
             </div>
             <div className="admin-detail-row">
               <span className="admin-detail-row-label">Estado</span>
@@ -186,6 +191,9 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
                 {getStatusLabel(order.status)}
               </span>
             </div>
+            {order.paymentMethod === 'transferencia' && order.status === 'pending' && (
+              <p className="admin-field-help">Cuando veas {formatPrice(order.total)} en tu cuenta, pasá el pedido a Pagado.</p>
+            )}
             <OrderStatusForm orderId={order.id} currentStatus={order.status} />
           </div>
 

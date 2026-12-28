@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useCartStore } from '@/lib/store';
+import { getCheckoutTotals } from '@/lib/checkout-totals';
 import Image from 'next/image';
 import Link from 'next/link';
 
@@ -83,14 +84,7 @@ export default function CartDrawer() {
   const hasUnavailableItems = items.some((item) => (
     item.availableStock != null && (item.availableStock === 0 || item.quantity > item.availableStock)
   ));
-  const transferTotal = items.reduce((sum, item) => {
-    const unitPrice = item.transferPrice != null
-      ? item.transferPrice
-      : transferConfig.discountPercent != null
-        ? Math.round(item.price * (1 - transferConfig.discountPercent / 100))
-        : item.price;
-    return sum + unitPrice * item.quantity;
-  }, 0);
+  const transferTotal = getCheckoutTotals(items, { method: 'transferencia', transferDiscountPercent: transferConfig.discountPercent }).total;
 
   if (!isOpen) return null;
 
@@ -209,9 +203,9 @@ export default function CartDrawer() {
                   <span className="text-sm text-gray-500">Subtotal:</span>
                   <span className="text-lg font-bold">{formatPrice(getTotal())}</span>
                 </div>
-                {transferConfig.active && (
+                {transferConfig.active && transferTotal < getTotal() && (
                   <div className="text-xs text-gray-400 text-center" aria-live="polite">
-                    Estimado por transferencia: {formatPrice(transferTotal)}
+                    Pagando por transferencia: {formatPrice(transferTotal)}
                   </div>
                 )}
                 {availabilityError && (

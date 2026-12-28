@@ -13,7 +13,8 @@ import { products, productImages, productVariants, productVariantOptions } from 
 import { eq, desc, asc, isNotNull, inArray, and, or, sql } from 'drizzle-orm';
 import type { ProductCardData } from '@/types/product';
 import type { Metadata } from 'next';
-import { getHomeBanner, getHomeCarouselSlides, getPaymentMethods, getSettings } from '@/app/admin/configuracion/actions';
+import { getHomeBanner, getHomeCarouselSlides, getSettings } from '@/app/admin/configuracion/actions';
+import { getStorePaymentMethods } from '@/lib/store-payments';
 import { getVariantColorMetadata } from '@/lib/products/variant-color-metadata';
 
 export const dynamic = 'force-dynamic';
@@ -202,8 +203,8 @@ export default async function HomePage() {
   ]);
   const storeName = storeSettings.storeName || 'Nuestra tienda';
   const facebook = getSocialLinks(storeSettings).find((link) => link.id === 'facebook');
-  const paymentMethods = await getPaymentMethods();
-  const showTransferPayment = paymentMethods.some((method) => method.isActive && method.id === 'transferencia');
+  const paymentMethods = await getStorePaymentMethods(storeSettings);
+  const showTransferPayment = paymentMethods.some((method) => method.id === 'transferencia');
 
   return (
     <>

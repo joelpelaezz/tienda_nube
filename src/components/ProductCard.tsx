@@ -88,7 +88,6 @@ export default function ProductCard({
   const getVariantPresentation = (variant?: ProductVariant | null) => getPricePresentation({
     regularPrice: price,
     offerPrice: priceOffer,
-    transferPrice: priceTransfer,
     variantRegularPrice: variant?.price,
     variantOfferPrice: variant?.priceOffer,
   });
@@ -298,7 +297,7 @@ export default function ProductCard({
                <div className={`product-card-price product-card-price-transition ${displayedPresentation.isOnSale ? 'product-card-price-offer' : ''}`}>
                  {formatPrice(displayedPresentation.finalPrice)}
                </div>
-               {priceTransfer && price != null && showTransferPayment && (
+               {variants.length === 0 && priceTransfer && displayedPresentation.finalPrice != null && priceTransfer < displayedPresentation.finalPrice && showTransferPayment && (
                  <div className="product-card-transfer">
                    <span className="product-card-transfer-price">{formatPrice(priceTransfer)}</span>
                    <span className="product-card-transfer-label">Transferencia o depósito</span>

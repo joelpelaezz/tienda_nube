@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import { formatPrice } from '@/lib/utils/format';
+import { getTransferPriceCents } from '@/lib/checkout-totals';
 import type { PaymentMethodRow } from '@/app/admin/configuracion/actions';
 
 interface PaymentMethodsModalProps {
@@ -40,11 +41,7 @@ export default function PaymentMethodsModal({ methods, productPrice, productTran
   const creditCards = activeMethods.filter(m => m.type === 'card' || m.type === 'card_credit');
   const debitCards = activeMethods.filter(m => m.type === 'card_debit');
 
-  const transferPrice = productTransferPrice != null
-    ? productTransferPrice
-    : transferencia?.discountPercent
-      ? Math.round(productPrice * (1 - transferencia.discountPercent / 100))
-      : productPrice;
+  const transferPrice = getTransferPriceCents(productPrice, productTransferPrice, transferencia?.discountPercent);
   const transferDiscountPercent = productTransferPrice == null ? transferencia?.discountPercent ?? null : null;
 
   if (activeMethods.length === 0) return null;
@@ -83,7 +80,7 @@ export default function PaymentMethodsModal({ methods, productPrice, productTran
                     Transferencia o depósito
                   </div>
                   <div className="payment-method-detail">
-                    {transferDiscountPercent || productTransferPrice != null ? (
+                    {transferPrice < productPrice ? (
                       <>
                         <strong>
                           {transferDiscountPercent ? `${transferDiscountPercent}% de descuento` : 'Precio especial por transferencia'}

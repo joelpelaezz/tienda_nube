@@ -235,6 +235,7 @@ export const orders = pgTable('orders', {
   postalCode: text('postal_code'),
   shippingMethod: text('shipping_method'),
   shippingCost: integer('shipping_cost').default(0),
+  paymentMethod: text('payment_method'),  // see PAYMENT_METHOD_LABELS; null in orders older than this column
   mpPaymentId: text('mp_payment_id'),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),

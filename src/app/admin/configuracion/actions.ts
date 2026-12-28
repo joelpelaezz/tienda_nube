@@ -6,6 +6,7 @@ import { asc, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/lib/auth';
 import { getDefaultSiteUrl, normalizeSiteUrl } from '@/lib/site-url';
+import { getAliasError, getCbuError, normalizeCbu } from '@/lib/bank-transfer';
 import { SOCIAL_NETWORKS, normalizeSocialUrl } from '@/lib/social';
 import {
   DEFAULT_HOME_CAROUSEL_SLIDES,
@@ -56,6 +57,10 @@ export interface StoreSettings {
   checkoutNoteLabel: string;
   checkoutNoteRequired: boolean;
   checkoutTrackingMessage: string;
+  // Bank transfer. Only shown to the buyer of a transfer order.
+  bankTransferHolder: string;
+  bankTransferAlias: string;
+  bankTransferCbu: string;
 }
 
 export async function getSettings(): Promise<StoreSettings> {
@@ -104,6 +109,9 @@ export async function getSettings(): Promise<StoreSettings> {
     checkoutNoteLabel: map['checkout_note_label'] || 'Notas del pedido',
     checkoutNoteRequired: map['checkout_note_required'] === 'true',
     checkoutTrackingMessage: map['checkout_tracking_message'] || 'Te enviamos la confirmación a tu email. Preparamos tu pedido y te notificaremos cuando esté listo para enviar.',
+    bankTransferHolder: map['bank_transfer_holder'] || '',
+    bankTransferAlias: map['bank_transfer_alias'] || '',
+    bankTransferCbu: map['bank_transfer_cbu'] || '',
   };
 }
 
@@ -118,6 +126,10 @@ export async function saveSettings(data: Partial<StoreSettings>): Promise<void> 
     if (error) throw new Error(error);
     values[key] = url;
   }
+  if (values.bankTransferAlias !== undefined) values.bankTransferAlias = values.bankTransferAlias.trim();
+  if (values.bankTransferCbu !== undefined) values.bankTransferCbu = normalizeCbu(values.bankTransferCbu);
+  const bankError = getAliasError(values.bankTransferAlias ?? '') ?? getCbuError(values.bankTransferCbu ?? '');
+  if (bankError) throw new Error(bankError);
   const entries = Object.entries(values).filter(([, v]) => v !== undefined);
   for (const [rawKey, value] of entries) {
     const dbKey = rawKey.replace(/([A-Z])/g, '_$1').toLowerCase();
@@ -259,4 +271,6 @@ export async function savePaymentMethods(
         },
       });
   }
+  // The store pages announce the methods and the transfer price.
+  revalidatePath('/', 'layout');
 }

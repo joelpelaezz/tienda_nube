@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { orders } from '@/drizzle/schema';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull, or } from 'drizzle-orm';
 import { getCurrentSession } from '@/lib/auth';
 import { parsePositiveId } from '@/lib/payment-security';
 
@@ -21,7 +21,9 @@ export async function POST(req: NextRequest) {
 
     // C4-TRACE: one indistinguishable response for absent, unowned, legacy and non-pending orders.
     const [order] = await db.select({ total: orders.total }).from(orders).where(and(
-      eq(orders.id, orderId), eq(orders.userId, userId), eq(orders.status, 'pending')
+      eq(orders.id, orderId), eq(orders.userId, userId), eq(orders.status, 'pending'),
+      // C4-TRACE: an order priced for a transfer cannot be paid through Mercado Pago.
+      or(isNull(orders.paymentMethod), eq(orders.paymentMethod, 'mercadopago'))
     )).limit(1);
     if (!order || !Number.isSafeInteger(order.total) || order.total <= 0) {
       return NextResponse.json({ error: 'Pedido no disponible' }, { status: 404 });

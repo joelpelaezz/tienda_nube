@@ -148,6 +148,13 @@
       "when": 1792497100143,
       "tag": "0020_payment_exceptions",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798488518183,
+      "tag": "0021_order_payment_method",
+      "breakpoints": true
     }
   ]
 }

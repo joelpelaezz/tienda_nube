@@ -1,21 +1,21 @@
 import { NextResponse } from 'next/server';
 import { getSettings } from '@/app/admin/configuracion/actions';
-import { getPaymentMethods } from '@/app/admin/configuracion/actions';
+import { getStorePaymentMethods } from '@/lib/store-payments';
 import { getPublicShippingMethods } from '@/lib/public-shipping';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const [settings, paymentMethods, shippingMethods] = await Promise.all([
-      getSettings(),
-      getPaymentMethods(),
+    // C4-TRACE: bank details are only given to the buyer of a transfer order, never on this public route.
+    const { bankTransferHolder, bankTransferAlias, bankTransferCbu, ...settings } = await getSettings();
+    const [paymentMethods, shippingMethods] = await Promise.all([
+      getStorePaymentMethods({ ...settings, bankTransferHolder, bankTransferAlias, bankTransferCbu }),
       getPublicShippingMethods(),
     ]);
     return NextResponse.json({
       ...settings,
       paymentMethods: paymentMethods
-        .filter((method) => method.isActive)
         .map(({ id, name, type, logoUrl, discountPercent, position }) => ({
           id, name, type, logoUrl, discountPercent, position,
         })),
