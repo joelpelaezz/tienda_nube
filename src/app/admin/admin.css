@@ -709,6 +709,114 @@
   background: var(--nimbus-neutral-surface);
 }
 
+/* Notifications */
+.admin-notification-bell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--nimbus-radius-md);
+  background: transparent;
+  color: var(--nimbus-neutral-text-high);
+  cursor: pointer;
+}
+
+.admin-notification-bell:hover,
+.admin-notification-bell[aria-expanded="true"] {
+  background: var(--nimbus-neutral-surface);
+}
+
+.admin-notification-count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 17px;
+  padding: 0 4px;
+  border-radius: var(--nimbus-radius-full);
+  background: var(--nimbus-danger);
+  color: white;
+  font-size: 11px;
+  font-weight: var(--nimbus-fw-bold);
+  line-height: 17px;
+  text-align: center;
+}
+
+.admin-notification-panel {
+  width: 400px;
+  max-height: min(560px, calc(100vh - 80px));
+  overflow-y: auto;
+}
+
+.admin-notification-panel-header {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--nimbus-space-2) var(--nimbus-space-3);
+}
+
+.admin-notification-empty {
+  margin: 0;
+  padding: var(--nimbus-space-3) var(--nimbus-space-3) var(--nimbus-space-4);
+  color: var(--nimbus-neutral-text-low);
+}
+
+.admin-notification-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-notification {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: var(--nimbus-space-3);
+  padding: var(--nimbus-space-3);
+  border-radius: var(--nimbus-radius-base);
+}
+
+.admin-notification:hover { background: var(--nimbus-neutral-surface); }
+.admin-notification.is-new { background: var(--nimbus-primary-surface); }
+.admin-notification.is-new .admin-notification-title { font-weight: var(--nimbus-fw-bold); }
+
+.admin-notification-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--nimbus-radius-full);
+  background: var(--nimbus-neutral-surface-disabled);
+}
+
+.admin-notification-icon--pedidos { background: var(--nimbus-success-surface); color: var(--nimbus-success-text-low); }
+.admin-notification-icon--mensajes { background: var(--nimbus-primary-surface); color: var(--nimbus-primary-text-low); }
+.admin-notification-icon--pagos { background: var(--nimbus-danger-surface); color: var(--nimbus-danger-text-low); }
+.admin-notification-icon--stock { background: var(--nimbus-warning-surface); color: var(--nimbus-warning-text-low); }
+
+.admin-notification-text { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.admin-notification-detail,
+.admin-notification-date { color: var(--nimbus-neutral-text-low); font-size: var(--nimbus-fs-caption); }
+.admin-notification-date { line-height: 20px; white-space: nowrap; }
+
+.admin-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 768px) {
+  .admin-notification-panel {
+    position: fixed;
+    top: 60px;
+    right: var(--nimbus-space-3);
+    left: var(--nimbus-space-3);
+    width: auto;
+  }
+}
+
 /* Main content */
 .admin-content {
   flex: 1;
@@ -1085,12 +1193,12 @@
 }
 
 .admin-input--error {
-  border-color: var(--nimbus-error) !important;
+  border-color: var(--nimbus-danger) !important;
 }
 
 .admin-field-error {
   font-size: 12px;
-  color: var(--nimbus-error);
+  color: var(--nimbus-danger);
   margin-top: 4px;
   display: block;
 }
@@ -1547,45 +1655,6 @@
 
 .admin-help-link a:hover {
   text-decoration: underline;
-}
-
-/* ──────────────────────────────────────────────────────
-   Contact Icons (Clientes)
-   ────────────────────────────────────────────────────── */
-.admin-contact-icons {
-  display: flex;
-  gap: var(--nimbus-space-2);
-  justify-content: flex-end;
-}
-
-.admin-contact-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--nimbus-radius-full);
-  border: 1px solid var(--nimbus-neutral-surface-highlight);
-  background: var(--nimbus-neutral-background);
-  text-decoration: none;
-  transition: opacity 0.15s ease;
-}
-
-.admin-contact-icon:hover {
-  opacity: 0.7;
-}
-
-.admin-contact-icon-email {
-  color: var(--nimbus-neutral-text-low);
-}
-
-.admin-contact-icon-whatsapp {
-  color: #25d366;
-}
-
-.admin-contact-icon-disabled {
-  opacity: 0.4;
-  pointer-events: none;
 }
 
 /* ──────────────────────────────────────────────────────
@@ -2253,28 +2322,6 @@
   }
 }
 
-.admin-communication-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--nimbus-space-3);
-  margin-bottom: var(--nimbus-space-4);
-}
-
-.admin-communication-grid .admin-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nimbus-space-1);
-  padding: var(--nimbus-space-4);
-}
-
-.admin-communication-grid strong {
-  font-size: 1.5rem;
-}
-
-.admin-communication-grid span {
-  color: var(--nimbus-neutral-text-low);
-}
-
 .admin-communication-channel {
   display: inline-flex;
   padding: 4px 8px;
@@ -2288,7 +2335,6 @@
 .admin-communication-channel--whatsapp { background: #dcfce7; color: #166534; }
 
 @media (max-width: 768px) {
-  .admin-communication-grid { grid-template-columns: 1fr; }
   .admin-communication-table { overflow-x: visible; }
   .admin-communication-table .admin-table,
   .admin-communication-table .admin-table thead,
@@ -2303,9 +2349,8 @@
   .admin-communication-table .admin-table td:nth-child(1)::before { content: 'Canal'; }
   .admin-communication-table .admin-table td:nth-child(2)::before { content: 'Contacto'; }
   .admin-communication-table .admin-table td:nth-child(3)::before { content: 'Detalle'; }
-  .admin-communication-table .admin-table td:nth-child(4)::before { content: 'Origen'; }
-  .admin-communication-table .admin-table td:nth-child(5)::before { content: 'Estado'; }
-  .admin-communication-table .admin-table td:nth-child(6)::before { content: 'Fecha'; }
+  .admin-communication-table .admin-table td:nth-child(4)::before { content: 'Estado'; }
+  .admin-communication-table .admin-table td:nth-child(5)::before { content: 'Fecha'; }
 }
 
 /* ──────────────────────────────────────────────────────
@@ -2474,6 +2519,23 @@
 .admin-btn-danger-text {
   color: var(--nimbus-danger);
 }
+
+/* Customers */
+.admin-customers-search { max-width: 760px; }
+.admin-customer-cell { display: flex; align-items: center; gap: var(--nimbus-space-3); }
+.admin-customer-cell .admin-contact-avatar { flex: 0 0 36px; width: 36px; height: 36px; font-size: var(--nimbus-fs-caption); }
+.admin-detail-row + .admin-btn { margin-top: var(--nimbus-space-3); }
+.admin-customer-cell > div,
+.admin-customer-value { min-width: 0; overflow-wrap: anywhere; }
+.admin-contact-buttons { display: inline-flex; flex-wrap: wrap; gap: var(--nimbus-space-2); }
+.admin-customer-messages { margin: 0; padding: 0; list-style: none; }
+.admin-customer-messages li + li { border-top: 1px solid var(--nimbus-neutral-surface-disabled); }
+.admin-customer-messages a { display: flex; align-items: center; gap: var(--nimbus-space-3); padding: var(--nimbus-space-3) 0; }
+.admin-customer-messages a > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-customer-messages a:hover > span:first-child { text-decoration: underline; }
+.admin-communication-detail { max-width: 420px; }
+.admin-communication-table td:last-child { white-space: nowrap; }
+.admin-communication-detail .admin-link { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
 /* Shared list search */
 .admin-list-search {
@@ -2721,7 +2783,7 @@
   width: 48px;
   height: 48px;
   border-radius: var(--nimbus-radius-full);
-  background: var(--nimbus-neutral-surface);
+  background: var(--nimbus-primary-surface);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3221,15 +3283,20 @@
     vertical-align: top;
   }
   .admin-mobile-cards--clients .admin-table td:nth-child(1)::before { content: 'Cliente'; }
-  .admin-mobile-cards--clients .admin-table td:nth-child(2)::before { content: 'Contacto'; }
-  .admin-mobile-cards--clients .admin-table td:nth-child(3)::before { content: 'Último pedido'; }
+  .admin-mobile-cards--clients .admin-table td:nth-child(2)::before { content: 'Último pedido'; }
+  .admin-mobile-cards--clients .admin-table td:nth-child(3)::before { content: 'Compras'; }
   .admin-mobile-cards--clients .admin-table td:nth-child(4)::before { content: 'Total'; }
-  .admin-mobile-cards--clients .admin-table td:nth-child(5)::before { content: 'Registro'; }
-  .admin-mobile-cards--messages .admin-table td:nth-child(1)::before { content: 'Fecha'; }
-  .admin-mobile-cards--messages .admin-table td:nth-child(2)::before { content: 'Contacto'; }
-  .admin-mobile-cards--messages .admin-table td:nth-child(3)::before { content: 'Mensaje'; }
-  .admin-mobile-cards--messages .admin-table td:nth-child(4)::before { content: 'Estado'; }
-  .admin-mobile-cards--messages .admin-table td:nth-child(5)::before { content: 'Acción'; }
+  .admin-mobile-cards--clients .admin-table td:nth-child(5)::before { content: 'Contactar'; }
+  .admin-mobile-cards--clients .admin-table td:nth-child(1)::before { display: none; }
+  .admin-mobile-cards--clients .admin-table td > div:not(.admin-customer-cell) { display: inline-flex; }
+  .admin-mobile-cards--clients .admin-table td > .admin-td-muted { margin-left: 8px; }
+  .admin-mobile-cards--customer-orders .admin-table td:nth-child(1)::before { content: 'Orden'; }
+  .admin-mobile-cards--customer-orders .admin-table td:nth-child(2)::before { content: 'Estado'; }
+  .admin-mobile-cards--customer-orders .admin-table td:nth-child(3)::before { content: 'Unidades'; }
+  .admin-mobile-cards--customer-orders .admin-table td:nth-child(4)::before { content: 'Total'; }
+  .admin-mobile-cards--customer-orders .admin-table td:nth-child(5)::before { content: 'Fecha'; }
+  .admin-customers-search { flex-wrap: wrap; }
+  .admin-customers-search .admin-select { flex: 1 1 100%; }
   .admin-mobile-cards--subscriptions .admin-table td:nth-child(1)::before { content: 'Fecha'; }
   .admin-mobile-cards--subscriptions .admin-table td:nth-child(2)::before { content: 'Contacto'; }
   .admin-mobile-cards--subscriptions .admin-table td:nth-child(3)::before { content: 'Origen'; }

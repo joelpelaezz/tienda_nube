@@ -4,7 +4,8 @@ import { orders, orderPayments, paymentExceptions, orderItems, customers } from 
 import { eq, sql, desc, ilike, and, or, count, inArray, isNotNull } from 'drizzle-orm';
 import { countQueues, getStatusBadgeClass, getStatusesForFilter, getStatusLabel, ORDER_QUEUES } from '@/lib/orders/status';
 import { PAYMENT_METHOD_LABELS, isCheckoutPaymentMethod } from '@/lib/checkout-totals';
-import { formatPrice } from '@/lib/utils/format';
+import { getPaymentIssueLabel } from '@/lib/admin/notifications';
+import { formatDate, formatPrice } from '@/lib/utils/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -73,12 +74,6 @@ async function getOrdersData(page: number, perPage: number, search: string, stat
   };
 }
 
-function formatDate(date: Date | string | null): string {
-  if (!date) return '—';
-  const d = new Date(date);
-  return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
-}
-
 function buildUrl(overrides: Record<string, string | undefined>) {
   const params = new URLSearchParams();
   if (overrides.page) params.set('page', overrides.page);
@@ -115,10 +110,10 @@ export default async function VentasPage({ searchParams: searchParamsPromise }: 
       {(paymentAlerts.length > 0 || providerAlerts.length > 0) && <div role="alert" className="admin-card">
         <strong>Pagos que requieren conciliación ({paymentAlerts.length + providerAlerts.length})</strong>
         {paymentAlerts.map(alert => <div key={alert.paymentId}>
-          <Link href={`/admin/ventas/${alert.orderId}`}>{alert.orderNumber}</Link> — pago {alert.paymentId}: {alert.reason === 'refund' ? 'reintegro' : alert.reason === 'reservation_error' ? 'reserva inconsistente' : 'pago tardío o adicional'}
+          <Link href={`/admin/ventas/${alert.orderId}`}>{alert.orderNumber}</Link> — pago {alert.paymentId}: {getPaymentIssueLabel(alert.reason)}
         </div>)}
         {providerAlerts.map(alert => <div key={`${alert.paymentId}-${alert.reason}`}>
-          {alert.orderId ? <Link href={`/admin/ventas/${alert.orderId}`}>{alert.orderNumber}</Link> : 'Pedido no vinculado'} — pago {alert.paymentId}: {({ chargeback: 'contracargo', provider_state: 'estado del proveedor requiere revisión', provider_id_mismatch: 'identificador del proveedor inconsistente', invalid_reference: 'referencia inválida o ausente', unknown_order: 'pedido desconocido', payment_mismatch: 'importe o moneda inconsistente', invalid_refund: 'importe de reintegro inválido' } as Record<string, string>)[alert.reason] ?? 'revisar pago'}
+          {alert.orderId ? <Link href={`/admin/ventas/${alert.orderId}`}>{alert.orderNumber}</Link> : 'Pedido no vinculado'} — pago {alert.paymentId}: {getPaymentIssueLabel(alert.reason)}
         </div>)}
       </div>}
       {/* Header */}

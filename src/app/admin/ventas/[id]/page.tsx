@@ -5,7 +5,7 @@ import { db } from '@/lib/db';
 import { orders, orderPayments, orderItems, customers, productImages, productVariants } from '@/drizzle/schema';
 import { eq, asc, inArray } from 'drizzle-orm';
 import { getStatusBadgeClass, getStatusLabel } from '@/lib/orders/status';
-import { formatPrice } from '@/lib/utils/format';
+import { formatDateTime, formatPrice } from '@/lib/utils/format';
 import { PAYMENT_METHOD_LABELS, isCheckoutPaymentMethod } from '@/lib/checkout-totals';
 import OrderStatusForm from './OrderStatusForm';
 import PrintButton from './PrintButton';
@@ -14,12 +14,6 @@ export const dynamic = 'force-dynamic';
 
 interface OrderDetailPageProps {
   params: Promise<{ id: string }>;
-}
-
-function formatDateTime(date: Date | string | null): string {
-  if (!date) return '—';
-  const d = new Date(date);
-  return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 export default async function OrderDetailPage({ params }: OrderDetailPageProps) {

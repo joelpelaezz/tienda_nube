@@ -1,14 +1,14 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { asc, eq } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { newsletterSubscribers } from '@/drizzle/schema';
 import { requireAdmin } from '@/lib/auth';
 
 export async function getNewsletterSubscribers() {
   await requireAdmin();
-  return db.select().from(newsletterSubscribers).orderBy(asc(newsletterSubscribers.createdAt));
+  return db.select().from(newsletterSubscribers).orderBy(desc(newsletterSubscribers.createdAt));
 }
 
 export async function updateNewsletterSubscriberStatus(formData: FormData) {

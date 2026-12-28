@@ -111,6 +111,15 @@ The browser resizes product photos before uploading (`src/lib/images/prepare-ima
 
 `/api/upload` validates images with `sharp`, optionally converts them to WebP (a store setting), and stores them in Vercel Blob under a prefix per environment. New external image hosts must be added to `next.config.js`.
 
+### Notifications, messages and customers
+
+Notifications are not stored: `src/lib/admin/notifications-data.ts` reads them from pending work (unpaid and unpacked orders, new messages, payment issues, products sold out), so each one goes away when the work is done. Payment issues have no solved state and leave after 30 days. What was already seen is kept per browser in `localStorage`. `GET /api/admin/navigation-stats` feeds both the bell and the menu counters; call `refreshAdminActivity()` after resolving something without navigating.
+
+- Message statuses and their dates change only through `getMessageStatusChange()` in `src/lib/messages.ts`. A message is marked as read from the browser, never while rendering, because links are prefetched.
+- Customers are matched by email ignoring capitals (`createOrder`, `saveCustomer`, the inbox).
+- The app sends no email: replies open the merchant's own mail or WhatsApp. Build those links with `src/lib/contact-links.ts`, which completes Argentine phone numbers.
+- Search text with `matchesText()` / `matchesDigits()` (`src/lib/db-search.ts`), and show dates with `formatDate()` / `formatDateTime()`: the server runs in UTC.
+
 ### Admin shell
 
 The menu and the topbar search are both driven by `src/lib/admin/navigation.ts`. Its test fails if an entry points to a missing or `ComingSoon` page, so unfinished sections stay out of the menu. Use `formatPrice()` from `src/lib/utils/format.ts` for amounts instead of a local formatter. Customer-facing overlays go inside `StorefrontOnly` in the root layout.

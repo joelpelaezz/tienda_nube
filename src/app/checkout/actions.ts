@@ -203,11 +203,13 @@ async function placeOrder(
 
   // ── Find or create customer ──
   let customerId: number | undefined;
-  if (formData.email) {
+  const customerEmail = formData.email?.trim().toLowerCase();
+  if (customerEmail) {
     const existing = await db
       .select({ id: customers.id })
       .from(customers)
-      .where(eq(customers.email, formData.email))
+      .where(eq(sql`lower(${customers.email})`, customerEmail))
+      .orderBy(customers.id)
       .limit(1);
 
     if (existing[0]) {
@@ -218,7 +220,7 @@ async function placeOrder(
         .values({
           firstName: formData.firstName,
           lastName: formData.lastName,
-          email: formData.email || null,
+          email: customerEmail,
           phone: formData.phone || null,
         })
         .returning({ id: customers.id });
