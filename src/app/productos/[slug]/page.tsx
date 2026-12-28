@@ -3,7 +3,7 @@ import Footer from '@/components/Footer';
 import CartDrawer from '@/components/CartDrawer';
 import ProductActions from '@/components/ProductActions';
 import ProductCard from '@/components/ProductCard';
-import SocialIcons from '@/components/social/SocialIcons';
+import SocialSection from '@/components/social/SocialSection';
 import ProductGallery from '@/components/ProductGallery';
 import PaymentMethodsModal from '@/components/PaymentMethodsModal';
 import ShippingCalculator from '@/components/ShippingCalculator';
@@ -170,9 +170,9 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
 
   const product = productData[0];
   const shareSettings = await getSettings();
-  const publicSiteUrl = (shareSettings.publicSiteUrl || 'https://www.tendenciashop.com.ar').replace(/\/+$/, '');
+  const publicSiteUrl = shareSettings.publicSiteUrl;
   const shareUrl = `${publicSiteUrl}/productos/${product.slug}/`;
-  const shareText = (shareSettings.socialShareText || 'Mirá este producto: {product}').replace('{product}', product.name);
+  const shareText = shareSettings.socialShareText.replace('{product}', product.name);
   const shareImageUrl = toAbsoluteUrl(shareSettings.socialShareImageUrl || product.imageUrl || undefined, publicSiteUrl);
   return {
     title: product.seoTitle || `${product.name} - Tendencia Shop`,
@@ -212,9 +212,9 @@ export default async function ProductPage({ params }: ProductPageProps) {
   const shippingMethods = await getPublicShippingMethods();
   const hasActiveShippingMethod = shippingMethods.length > 0;
   const shareSettings = await getSettings();
-  const publicSiteUrl = (shareSettings.publicSiteUrl || 'https://www.tendenciashop.com.ar').replace(/\/+$/, '');
+  const publicSiteUrl = shareSettings.publicSiteUrl;
   const shareUrl = `${publicSiteUrl}/productos/${product.slug}/`;
-  const shareText = (shareSettings.socialShareText || 'Mirá este producto: {product}').replace('{product}', product.name);
+  const shareText = shareSettings.socialShareText.replace('{product}', product.name);
   const shareImageUrl = toAbsoluteUrl(shareSettings.socialShareImageUrl || product.imageUrl || undefined, publicSiteUrl) || '';
   // C4-TRACE: only render payment and shipping amounts when a positive product/variant price exists.
   const productPresentation = getPricePresentation({
@@ -441,10 +441,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
         )}
 
         {/* Seguinos */}
-        <div className="detalle-seguinos">
-          <h2 className="detalle-seguinos-title">SEGUINOS</h2>
-          <SocialIcons />
-        </div>
+        <SocialSection className="detalle-seguinos" titleClassName="detalle-seguinos-title" />
       </main>
 
       <Footer />

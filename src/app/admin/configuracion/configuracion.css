@@ -274,3 +274,20 @@
     flex-wrap: wrap;
   }
 }
+
+/* Social profiles */
+.config-social-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--nimbus-space-4);
+  margin-top: var(--nimbus-space-4);
+}
+
+.config-social-preview {
+  display: grid;
+  gap: var(--nimbus-space-2);
+  margin: var(--nimbus-space-5) 0;
+  padding: var(--nimbus-space-4);
+  border-radius: var(--nimbus-radius-md);
+  background: var(--nimbus-neutral-surface);
+}

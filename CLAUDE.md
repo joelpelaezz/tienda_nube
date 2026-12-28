@@ -82,6 +82,8 @@ Status names, badges and the admin work queues ("Por cobrar", "Por empaquetar"â€
 
 Settings are string key/value rows in `settings`, mapped to the typed `StoreSettings` in `src/app/admin/configuracion/actions.ts`. To add one, extend the interface and its default in `getSettings()`; `saveSettings()` derives the snake_case key from the camelCase name. The settings menu is driven by `src/app/admin/configuracion/sections.ts`.
 
+Social profiles are defined once in `src/lib/social.ts` (networks, accepted hosts, link cleanup), which both the settings page and the store use. A network without a configured profile is not shown; never add a fallback link in the code.
+
 ### Product form
 
 Creating and editing a product share one client form, `src/components/admin/product-form/ProductForm.tsx`, and one server action, `saveProduct()` in `src/app/admin/productos/actions.ts`, which saves fields, photos, categories and variants in a single transaction. The rules both sides use (parsing, validation, variant combinations) are in `src/lib/products/product-form.ts`.

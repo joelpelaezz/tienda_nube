@@ -3,12 +3,15 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { useEffect, useState } from 'react';
+import { getSocialLinks, type SocialLink } from '@/lib/social';
+import SocialLinks from './social/SocialLinks';
 
 type FooterSettings = {
   storePhone: string;
   storeEmail: string;
   storeAddress: string;
   whatsappNumber: string;
+  socialLinks: SocialLink[];
   footerCopyrightText: string;
   footerConsumerEnabled: boolean;
   footerConsumerText: string;
@@ -25,6 +28,7 @@ const DEFAULT_SETTINGS: FooterSettings = {
   storeEmail: '',
   storeAddress: '',
   whatsappNumber: '',
+  socialLinks: [],
   footerCopyrightText: 'Copyright Tendencia Shop - 20323692352 - 2026.',
   footerConsumerEnabled: true,
   footerConsumerText: 'Defensa del consumidor',
@@ -47,6 +51,7 @@ export default function Footer() {
         storeEmail: typeof data.storeEmail === 'string' ? data.storeEmail : DEFAULT_SETTINGS.storeEmail,
         storeAddress: typeof data.storeAddress === 'string' ? data.storeAddress : DEFAULT_SETTINGS.storeAddress,
         whatsappNumber: typeof data.whatsappNumber === 'string' ? data.whatsappNumber : DEFAULT_SETTINGS.whatsappNumber,
+        socialLinks: data.showSocialInFooter ? getSocialLinks(data) : [],
         footerCopyrightText: typeof data.footerCopyrightText === 'string' ? data.footerCopyrightText : DEFAULT_SETTINGS.footerCopyrightText,
         footerConsumerEnabled: data.footerConsumerEnabled !== false,
         footerConsumerText: typeof data.footerConsumerText === 'string' ? data.footerConsumerText : DEFAULT_SETTINGS.footerConsumerText,
@@ -67,6 +72,8 @@ export default function Footer() {
     : settings.whatsappNumber
       ? `https://wa.me/${settings.whatsappNumber.replace(/\D/g, '')}`
       : '';
+
+  const hasContact = Boolean(footerPhone || settings.storeEmail || settings.storeAddress);
 
   return (
     <>
@@ -131,8 +138,8 @@ export default function Footer() {
             </div>
 
             {/* Contacto */}
-            {(footerPhone || settings.storeEmail || settings.storeAddress) && <div>
-              <h4 className="footer-title">Contactanos</h4>
+            {(hasContact || settings.socialLinks.length > 0) && <div>
+              {hasContact && <><h4 className="footer-title">Contactanos</h4>
               <ul className="footer-list">
                 {footerPhone && (
                   <li className="flex items-center gap-2">
@@ -157,7 +164,13 @@ export default function Footer() {
                   </svg>
                   {settings.storeAddress}
                 </li>}
-              </ul>
+              </ul></>}
+              {settings.socialLinks.length > 0 && (
+                <div className={hasContact ? 'footer-social' : undefined}>
+                  <h4 className="footer-title">Seguinos</h4>
+                  <SocialLinks links={settings.socialLinks} className="social-icons--footer" />
+                </div>
+              )}
             </div>}
           </div>
         </div>

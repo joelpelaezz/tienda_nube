@@ -5,6 +5,8 @@ import { settings, paymentMethods } from '@/drizzle/schema';
 import { asc, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/lib/auth';
+import { getDefaultSiteUrl, normalizeSiteUrl } from '@/lib/site-url';
+import { SOCIAL_NETWORKS, normalizeSocialUrl } from '@/lib/social';
 import {
   DEFAULT_HOME_CAROUSEL_SLIDES,
   normalizeHomeCarouselSlides,
@@ -21,7 +23,10 @@ export interface StoreSettings {
   showSocialInFooter: boolean;
   instagramUrl: string;
   facebookUrl: string;
+  tiktokUrl: string;
+  youtubeUrl: string;
   twitterUrl: string;
+  pinterestUrl: string;
   // Payment
   paymentMpEnabled: boolean;
   paymentWhatsappEnabled: boolean;
@@ -63,10 +68,13 @@ export async function getSettings(): Promise<StoreSettings> {
     storePhone: map['store_phone'] || '',
     storeAddress: map['store_address'] || '',
     showPhoneInHeader: map['show_phone_in_header'] === 'true',
-    showSocialInFooter: map['show_social_in_footer'] === 'true',
+    showSocialInFooter: map['show_social_in_footer'] !== 'false',
     instagramUrl: map['instagram_url'] || '',
     facebookUrl: map['facebook_url'] || '',
+    tiktokUrl: map['tiktok_url'] || '',
+    youtubeUrl: map['youtube_url'] || '',
     twitterUrl: map['twitter_url'] || '',
+    pinterestUrl: map['pinterest_url'] || '',
     // Payment
     paymentMpEnabled: map['payment_mp_enabled'] !== 'false',
     paymentWhatsappEnabled: map['payment_whatsapp_enabled'] !== 'false',
@@ -84,7 +92,7 @@ export async function getSettings(): Promise<StoreSettings> {
     footerMadeWithText: map['footer_made_with_text'] || 'Hecho con',
     footerMadeInText: map['footer_made_in_text'] || 'en Tucumán',
     imageConversionToWebp: map['image_conversion_to_webp'] === 'true',
-    publicSiteUrl: map['public_site_url'] || 'https://www.tendenciashop.com.ar',
+    publicSiteUrl: normalizeSiteUrl(map['public_site_url'] || '') || getDefaultSiteUrl(),
     socialShareText: map['social_share_text'] || 'Mirá este producto: {product}',
     socialShareImageUrl: map['social_share_image_url'] || '',
     promoBarEnabled: map['promo_bar_enabled'] !== 'false',
@@ -102,49 +110,25 @@ export async function getSettings(): Promise<StoreSettings> {
 export async function saveSettings(data: Partial<StoreSettings>): Promise<void> {
   // C4-TRACE: configuration mutations are restricted to authenticated admins.
   await requireAdmin();
-  const entries = Object.entries(data).filter(([, v]) => v !== undefined);
+  const values: Partial<StoreSettings> = { ...data };
+  for (const { id, key } of SOCIAL_NETWORKS) {
+    const value = values[key];
+    if (value === undefined) continue;
+    const { url, error } = normalizeSocialUrl(id, value);
+    if (error) throw new Error(error);
+    values[key] = url;
+  }
+  const entries = Object.entries(values).filter(([, v]) => v !== undefined);
   for (const [rawKey, value] of entries) {
-    const key = rawKey
-      .replace(/([A-Z])/g, '_$1')
-      .toLowerCase();
-    const dbKey = key === 'store_name' ? 'store_name'
-      : key === 'store_email' ? 'store_email'
-      : key === 'store_phone' ? 'store_phone'
-      : key === 'store_address' ? 'store_address'
-      : key === 'show_phone_in_header' ? 'show_phone_in_header'
-      : key === 'show_social_in_footer' ? 'show_social_in_footer'
-      : key === 'instagram_url' ? 'instagram_url'
-      : key === 'facebook_url' ? 'facebook_url'
-      : key === 'twitter_url' ? 'twitter_url'
-      : key === 'payment_mp_enabled' ? 'payment_mp_enabled'
-      : key === 'payment_whatsapp_enabled' ? 'payment_whatsapp_enabled'
-      : key === 'whatsapp_floating_enabled' ? 'whatsapp_floating_enabled'
-      : key === 'whatsapp_checkout_enabled' ? 'whatsapp_checkout_enabled'
-      : key === 'whatsapp_order_mode' ? 'whatsapp_order_mode'
-      : key === 'whatsapp_button_text' ? 'whatsapp_button_text'
-      : key === 'whatsapp_number' ? 'whatsapp_number'
-      : key === 'whatsapp_message_template' ? 'whatsapp_message_template'
-      : key === 'footer_copyright_text' ? 'footer_copyright_text'
-      : key === 'footer_consumer_enabled' ? 'footer_consumer_enabled'
-      : key === 'footer_consumer_text' ? 'footer_consumer_text'
-      : key === 'footer_consumer_url' ? 'footer_consumer_url'
-      : key === 'footer_made_in_enabled' ? 'footer_made_in_enabled'
-      : key === 'footer_made_with_text' ? 'footer_made_with_text'
-       : key === 'footer_made_in_text' ? 'footer_made_in_text'
-       : key === 'image_conversion_to_webp' ? 'image_conversion_to_webp'
-       : key === 'public_site_url' ? 'public_site_url'
-       : key === 'social_share_text' ? 'social_share_text'
-        : key === 'social_share_image_url' ? 'social_share_image_url'
-        : key === 'promo_bar_enabled' ? 'promo_bar_enabled'
-        : key === 'promo_bar_text' ? 'promo_bar_text'
-        : key === 'promo_bar_link' ? 'promo_bar_link'
-        : key;
+    const dbKey = rawKey.replace(/([A-Z])/g, '_$1').toLowerCase();
 
     await db
       .insert(settings)
       .values({ key: dbKey, value: String(value) })
       .onConflictDoUpdate({ target: settings.key, set: { value: String(value) } });
   }
+  // Every store page shows some setting, and some of those pages are prerendered.
+  revalidatePath('/', 'layout');
 }
 
 // ─── Home Banner ───
