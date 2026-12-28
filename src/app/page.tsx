@@ -5,7 +5,8 @@ import ProductCard from '@/components/ProductCard';
 import CartDrawer from '@/components/CartDrawer';
 import HomeCarousel from '@/components/HomeCarousel';
 import HomeBanner from '@/components/HomeBanner';
-import SocialIcons from '@/components/social/SocialIcons';
+import { getSocialLinks } from '@/lib/social';
+import SocialSection from '@/components/social/SocialSection';
 import NewsletterForm from '@/components/NewsletterForm';
 import { db } from '@/lib/db';
 import { products, productImages, productVariants, productVariantOptions } from '@/drizzle/schema';
@@ -199,6 +200,8 @@ export default async function HomePage() {
     getHomeCarouselSlides(),
     getSettings(),
   ]);
+  const storeName = storeSettings.storeName || 'Nuestra tienda';
+  const facebook = getSocialLinks(storeSettings).find((link) => link.id === 'facebook');
   const paymentMethods = await getPaymentMethods();
   const showTransferPayment = paymentMethods.some((method) => method.isActive && method.id === 'transferencia');
 
@@ -272,7 +275,7 @@ export default async function HomePage() {
         {/* Newsletter + Facebook */}
         <section className="home-newsletter">
           <div className="container">
-            <div className="home-newsletter-grid">
+            <div className={`home-newsletter-grid ${facebook ? '' : 'home-newsletter-grid--single'}`}>
               <div className="home-newsletter-form">
                 <h2 className="home-newsletter-title">NUESTRO NEWSLETTER</h2>
                 <p className="home-newsletter-desc">
@@ -280,34 +283,26 @@ export default async function HomePage() {
                 </p>
                 <NewsletterForm />
               </div>
-              <div className="home-newsletter-social">
-                <h2 className="home-newsletter-title">ESTAMOS EN FACEBOOK</h2>
-                <div className="home-facebook-card">
-                  <div className="home-facebook-header">
-                    <div className="home-facebook-avatar">TG</div>
-                    <div>
-                      <div className="home-facebook-name">Tendencia Shop</div>
-                      <button className="home-facebook-like">
-                        <span>👍</span> Me gusta
-                      </button>
+              {facebook && (
+                <div className="home-newsletter-social">
+                  <h2 className="home-newsletter-title">ESTAMOS EN FACEBOOK</h2>
+                  <div className="home-facebook-card">
+                    <div className="home-facebook-header">
+                      <div className="home-facebook-avatar" aria-hidden="true">{storeName.charAt(0).toUpperCase()}</div>
+                      <div className="home-facebook-name">{storeName}</div>
                     </div>
+                    <a href={facebook.url} target="_blank" rel="noopener noreferrer" className="home-facebook-link">
+                      Visitá nuestra página →
+                    </a>
                   </div>
-                  <a href="https://www.facebook.com/tendenciashop22" target="_blank" rel="noopener noreferrer" className="home-facebook-link">
-                    Visitá nuestra página →
-                  </a>
                 </div>
-              </div>
+              )}
             </div>
           </div>
         </section>
 
         {/* Seguinos */}
-        <section className="home-follow">
-          <div className="container text-center">
-            <h2 className="home-section-title">SEGUINOS</h2>
-            <SocialIcons />
-          </div>
-        </section>
+        <SocialSection className="home-follow" titleClassName="home-section-title" />
       </main>
 
       <Footer />

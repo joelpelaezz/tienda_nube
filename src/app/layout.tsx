@@ -18,7 +18,6 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Tienda Online de Tendencia Shop',
     description: 'Comprá productos de Tendencia Shop por internet. Envíos a todo el país. Pagá con tarjeta de crédito o efectivo.',
-    url: 'https://www.tendenciashop.com.ar',
     siteName: 'Tendencia Shop',
     type: 'website',
     locale: 'es_AR',

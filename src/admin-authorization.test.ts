@@ -7,7 +7,7 @@ vi.mock('@/auth', () => ({ auth: vi.fn() }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('@/lib/db', () => {
   const query: Record<string, unknown> = {};
-  for (const method of ['from', 'where', 'orderBy', 'innerJoin', 'limit', 'offset', 'values', 'set', 'onConflictDoNothing']) {
+  for (const method of ['from', 'where', 'orderBy', 'innerJoin', 'limit', 'offset', 'values', 'set', 'onConflictDoNothing', 'onConflictDoUpdate']) {
     query[method] = vi.fn(() => query);
   }
   query.then = (resolve: (rows: unknown[]) => unknown) => Promise.resolve([]).then(resolve);
@@ -28,6 +28,7 @@ import { getContactMessages, updateContactMessageStatus } from '@/app/admin/clie
 import { getNewsletterSubscribers, updateNewsletterSubscriberStatus } from '@/app/admin/suscripciones/actions';
 import { bulkUpdateProducts, saveProduct } from '@/app/admin/productos/actions';
 import { createFormState, toProductInput } from '@/lib/products/product-form';
+import { saveSettings } from '@/app/admin/configuracion/actions';
 import { middleware } from '@/middleware';
 
 const request = (path: string, body?: unknown) => new NextRequest(`http://localhost${path}`, body === undefined ? undefined : {
@@ -47,6 +48,7 @@ const form = () => {
   return data;
 };
 const actions = [
+  ['settings save', () => saveSettings({ instagramUrl: '@mitienda' })],
   ['inventory read', () => getInventoryProducts()],
   ['shipping read', () => getShippingConfiguration()],
   ['shipping create', () => createShippingMethod(form())],

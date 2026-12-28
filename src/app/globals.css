@@ -850,21 +850,6 @@ a {
   color: var(--color-text-primary);
 }
 
-.home-facebook-like {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: var(--color-facebook);
-  color: var(--color-offer-text);
-  border: none;
-  padding: 4px 12px;
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  margin-top: 4px;
-}
-
 .home-facebook-link {
   display: block;
   text-align: center;
@@ -884,58 +869,63 @@ a {
 /* Seguinos */
 .social-icons {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
-  align-items: center;
-  gap: 24px;
-  margin-top: 20px;
-  padding-bottom: 4px;
+  gap: 12px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
 }
 
 .social-icon-link {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--color-text-primary);
-  line-height: 1;
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: white;
+  transition: background 0.2s ease, transform 0.2s ease;
 }
 
 .social-icon-link:hover {
-  opacity: 0.7;
+  background: var(--color-primary-hover);
   transform: translateY(-2px);
 }
 
+.social-icon-link:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
+
 .social-icon {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
+}
+
+.contacto-seguinos .social-icons,
+.detalle-seguinos .social-icons,
+.catalogo-seguinos .social-icons {
+  margin-bottom: 32px;
+}
+
+.social-icons--footer {
+  justify-content: flex-start;
+  margin-top: 0;
+}
+
+.footer-social {
+  margin-top: 24px;
+}
+
+.home-newsletter-grid.home-newsletter-grid--single {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .home-follow {
   padding: 40px 0 50px;
   border-top: 1px solid var(--color-border);
-}
-
-.home-follow-icons {
-  display: flex;
-  justify-content: center;
-  gap: 16px;
-  margin-top: 20px;
-}
-
-.home-follow-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: var(--color-primary);
-  color: white;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: opacity 0.2s;
-}
-
-.home-follow-icon:hover {
-  opacity: 0.85;
 }
 
 /* Newsletter inputs */
@@ -2097,30 +2087,6 @@ a {
   margin-bottom: 20px;
 }
 
-.contacto-seguinos-icons {
-  display: flex;
-  justify-content: center;
-  gap: 16px;
-}
-
-.contacto-seguinos-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: var(--color-primary);
-  color: white;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: opacity 0.2s, transform 0.2s;
-}
-
-.contacto-seguinos-icon:hover {
-  opacity: 0.85;
-  transform: scale(1.05);
-  color: white;
-}
-
 /* Responsive */
 @media (max-width: 768px) {
   .contacto-grid {
@@ -2945,30 +2911,6 @@ a {
   margin-bottom: 20px;
 }
 
-.detalle-seguinos-icons {
-  display: flex;
-  justify-content: center;
-  gap: 16px;
-}
-
-.detalle-seguinos-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: var(--color-primary);
-  color: white;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: opacity 0.2s, transform 0.2s;
-}
-
-.detalle-seguinos-icon:hover {
-  opacity: 0.85;
-  transform: scale(1.05);
-  color: white;
-}
-
 /* Responsive detalle */
 @media (max-width: 768px) {
   .detalle-grid {
@@ -3344,30 +3286,6 @@ a {
   text-transform: uppercase;
   color: var(--color-text-primary);
   margin-bottom: 20px;
-}
-
-.catalogo-seguinos-icons {
-  display: flex;
-  justify-content: center;
-  gap: 16px;
-}
-
-.catalogo-seguinos-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: var(--color-primary);
-  color: white;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: opacity 0.2s, transform 0.2s;
-}
-
-.catalogo-seguinos-icon:hover {
-  opacity: 0.85;
-  transform: scale(1.05);
-  color: white;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3850,23 +3768,6 @@ a {
 
 .newsletter-input:focus {
   border-color: var(--color-primary);
-}
-
-.social-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  background: var(--color-primary);
-  color: white;
-  transition: all 0.2s;
-}
-
-.social-icon:hover {
-  background: var(--color-primary-hover);
-  transform: translateY(-2px);
 }
 
 /* ──────────────────────────────────────────────────────

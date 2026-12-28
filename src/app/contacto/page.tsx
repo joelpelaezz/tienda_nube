@@ -1,7 +1,7 @@
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import CartDrawer from '@/components/CartDrawer';
-import SocialIcons from '@/components/social/SocialIcons';
+import SocialSection from '@/components/social/SocialSection';
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { getSettings } from '@/app/admin/configuracion/actions';
@@ -98,9 +98,10 @@ export default async function ContactPage() {
             </div>
 
             {/* Mapa */}
-            <div className="contacto-map">
+            {storeAddress && <div className="contacto-map">
               <iframe
-                src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3516.123456789!2d-65.3456789!3d-24.7890123!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x0%3A0x0!2sMina+los+Adobes+n+1194!5e0!3m2!1ses!2sar!4v1234567890"
+                src={`https://www.google.com/maps?q=${encodeURIComponent(storeAddress)}&output=embed`}
+                title={`Mapa: ${storeAddress}`}
                 width="100%"
                 height="300"
                 style={{ border: 0 }}
@@ -109,14 +110,14 @@ export default async function ContactPage() {
                 referrerPolicy="no-referrer-when-downgrade"
               />
               <a
-                href="https://maps.google.com/?q=Mina+los+Adobes+n+1194"
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(storeAddress)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="contacto-map-link"
               >
                 Abrir en Maps ↗
               </a>
-            </div>
+            </div>}
           </div>
 
           {/* Columna derecha - Formulario */}
@@ -126,10 +127,7 @@ export default async function ContactPage() {
         </div>
 
         {/* Seguinos */}
-        <div className="contacto-seguinos">
-          <h2 className="contacto-seguinos-title">SEGUINOS</h2>
-          <SocialIcons />
-        </div>
+        <SocialSection className="contacto-seguinos" titleClassName="contacto-seguinos-title" />
       </main>
 
       <Footer />

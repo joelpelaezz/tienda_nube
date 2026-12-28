@@ -2,7 +2,7 @@ import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import ProductCard from '@/components/ProductCard';
 import CartDrawer from '@/components/CartDrawer';
-import SocialIcons from '@/components/social/SocialIcons';
+import SocialSection from '@/components/social/SocialSection';
 import { db } from '@/lib/db';
 import { products, categories, productCategories, productImages, productVariants, productVariantOptions, variantOptions, variantTypes } from '@/drizzle/schema';
 import { eq, desc, asc, and, or, ilike, sql, inArray } from 'drizzle-orm';
@@ -429,10 +429,7 @@ export default async function CatalogPage({ searchParams }: CatalogPageProps) {
         </div>
 
         {/* Seguinos */}
-        <div className="catalogo-seguinos">
-          <h2 className="catalogo-seguinos-title">SEGUINOS</h2>
-          <SocialIcons />
-        </div>
+        <SocialSection className="catalogo-seguinos" titleClassName="catalogo-seguinos-title" />
       </main>
 
       <Footer />

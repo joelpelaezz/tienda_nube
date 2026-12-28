@@ -6,16 +6,19 @@ type FieldGroupProps = {
   label: string;
   htmlFor?: string;
   hint?: string;
+  error?: string;
   children: React.ReactNode;
   style?: React.CSSProperties;
 };
 
-export function FieldGroup({ label, htmlFor, hint, children, style }: FieldGroupProps) {
+export function FieldGroup({ label, htmlFor, hint, error, children, style }: FieldGroupProps) {
   return (
     <div className="admin-field-group" style={style}>
       <label className="admin-label" htmlFor={htmlFor}>{label}</label>
       {children}
-      {hint && <span className="admin-field-help">{hint}</span>}
+      {error
+        ? <span className="admin-field-error" id={htmlFor && `${htmlFor}-error`}>{error}</span>
+        : hint && <span className="admin-field-help">{hint}</span>}
     </div>
   );
 }
@@ -29,6 +32,8 @@ type TextFieldProps = {
   placeholder?: string;
   type?: 'text' | 'email' | 'tel' | 'url' | 'number';
   required?: boolean;
+  error?: string;
+  onBlur?: () => void;
   style?: React.CSSProperties;
 };
 
@@ -41,10 +46,12 @@ export function TextField({
   placeholder,
   type = 'text',
   required,
+  error,
+  onBlur,
   style,
 }: TextFieldProps) {
   return (
-    <FieldGroup label={label} htmlFor={id} hint={hint} style={style}>
+    <FieldGroup label={label} htmlFor={id} hint={hint} error={error} style={style}>
       <input
         id={id}
         type={type}
@@ -53,6 +60,9 @@ export function TextField({
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         required={required}
+        onBlur={onBlur}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
       />
     </FieldGroup>
   );
@@ -140,6 +150,7 @@ export function ToggleField({ label, description, checked, onChange, style }: To
       <label className="admin-toggle">
         <input
           type="checkbox"
+          aria-label={label}
           checked={checked}
           onChange={(event) => onChange(event.target.checked)}
         />
