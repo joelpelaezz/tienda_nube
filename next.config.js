@@ -3,6 +3,12 @@ const nextConfig = {
   images: {
     remotePatterns: [
       {
+        // Photos uploaded from the admin (/api/upload).
+        protocol: 'https',
+        hostname: '**.public.blob.vercel-storage.com',
+        pathname: '/tienda-nube/**',
+      },
+      {
         protocol: 'https',
         hostname: 'dcdn-us.mitiendanube.com',
         pathname: '/stores/**',

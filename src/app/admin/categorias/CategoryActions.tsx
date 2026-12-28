@@ -80,7 +80,7 @@ export function CategoryActions({ mode, category, categories = [], productCount,
         router.refresh();
       }
     } catch (e) {
-      setError('Error al crear la categor\u00eda');
+      setError('Error al crear la categoría');
     } finally {
       setLoading(false);
     }
@@ -99,7 +99,7 @@ export function CategoryActions({ mode, category, categories = [], productCount,
         router.refresh();
       }
     } catch (e) {
-      setError('Error al actualizar la categor\u00eda');
+      setError('Error al actualizar la categoría');
     } finally {
       setLoading(false);
     }
@@ -118,7 +118,7 @@ export function CategoryActions({ mode, category, categories = [], productCount,
         router.refresh();
       }
     } catch (e) {
-      setError('Error al eliminar la categor\u00eda');
+      setError('Error al eliminar la categoría');
     } finally {
       setLoading(false);
     }
@@ -140,13 +140,13 @@ export function CategoryActions({ mode, category, categories = [], productCount,
     return (
       <>
         <button className="admin-btn admin-btn-primary" onClick={() => setOpen(true)}>
-          Crear categor\u00eda
+          Crear categoría
         </button>
 
         <dialog ref={dialogRef} onClose={handleClose} className="admin-dialog">
           <form onSubmit={(e) => { e.preventDefault(); handleCreate(new FormData(e.currentTarget)); }}>
             <div className="admin-dialog-body">
-              <h3 className="admin-dialog-title">Nueva categor\u00eda</h3>
+              <h3 className="admin-dialog-title">Nueva categoría</h3>
 
               <div className="admin-form-group">
                 <label className="admin-form-label">Nombre</label>
@@ -161,18 +161,18 @@ export function CategoryActions({ mode, category, categories = [], productCount,
               <div className="admin-form-group">
                 <label className="admin-form-label">Slug</label>
                 <input type="text" name="slug" className="admin-input" required placeholder="mundo-capibara" />
-                <div className="admin-form-hint">Identificador URL. Se genera autom\u00e1ticamente del nombre.</div>
+                <div className="admin-form-hint">Identificador URL. Se genera automáticamente del nombre.</div>
               </div>
 
               <div className="admin-form-group">
-                <label className="admin-form-label">Categor\u00eda padre (opcional)</label>
+                <label className="admin-form-label">Categoría padre (opcional)</label>
                 <select name="parentId" className="admin-select admin-select-full">
-                  <option value="">Ninguna (categor\u00eda principal)</option>
+                  <option value="">Ninguna (categoría principal)</option>
                   {categories.filter(c => !c.parentId).map((cat) => (
                     <option key={cat.id} value={cat.id}>{cat.name}</option>
                   ))}
                 </select>
-                <div className="admin-form-hint">Dej\u00e1 vac\u00edo para crear una categor\u00eda principal.</div>
+                <div className="admin-form-hint">Dejá vacío para crear una categoría principal.</div>
               </div>
 
               {error && <ErrorAlert text={error} />}
@@ -180,7 +180,7 @@ export function CategoryActions({ mode, category, categories = [], productCount,
               <div className="admin-dialog-footer">
                 <button type="button" className="admin-btn admin-btn-secondary" onClick={handleClose}>Cancelar</button>
                 <button type="submit" className="admin-btn admin-btn-primary" disabled={loading}>
-                  {loading ? 'Creando...' : 'Crear categor\u00eda'}
+                  {loading ? 'Creando...' : 'Crear categoría'}
                 </button>
               </div>
             </div>
@@ -236,7 +236,7 @@ export function CategoryActions({ mode, category, categories = [], productCount,
       <dialog ref={dialogRef} onClose={handleClose} className="admin-dialog">
         <form onSubmit={(e) => { e.preventDefault(); handleUpdate(new FormData(e.currentTarget)); }}>
           <div className="admin-dialog-body">
-            <h3 className="admin-dialog-title">Editar categor\u00eda</h3>
+            <h3 className="admin-dialog-title">Editar categoría</h3>
 
             <div className="admin-form-group">
               <label className="admin-form-label">Nombre</label>
@@ -249,9 +249,9 @@ export function CategoryActions({ mode, category, categories = [], productCount,
             </div>
 
             <div className="admin-form-group">
-              <label className="admin-form-label">Categor\u00eda padre</label>
+              <label className="admin-form-label">Categoría padre</label>
               <select name="parentId" className="admin-select admin-select-full" defaultValue={category.parentId ?? ''}>
-                <option value="">Ninguna (categor\u00eda principal)</option>
+                <option value="">Ninguna (categoría principal)</option>
                 {categories.filter(c => !c.parentId && c.id !== category.id).map((cat) => (
                   <option key={cat.id} value={cat.id}>{cat.name}</option>
                 ))}
@@ -277,12 +277,12 @@ export function CategoryActions({ mode, category, categories = [], productCount,
     return (
       <dialog ref={dialogRef} onClose={handleClose} className="admin-dialog">
         <div className="admin-dialog-body">
-          <h3 className="admin-dialog-title">Eliminar categor\u00eda</h3>
+          <h3 className="admin-dialog-title">Eliminar categoría</h3>
           <p className="admin-dialog-text">
-            \u00bfEst\u00e1s seguro de que quer\u00e9s eliminar <strong>{category.name}</strong>?
+            ¿Estás seguro de que querés eliminar <strong>{category.name}</strong>?
             {productCount !== undefined && productCount > 0 && (
               <span className="admin-dialog-warning">
-                Esta categor\u00eda tiene {productCount} producto{productCount !== 1 ? 's' : ''}. Los productos quedar\u00e1n sin categor\u00eda.
+                Esta categoría tiene {productCount} producto{productCount !== 1 ? 's' : ''}. Los productos quedarán sin categoría.
               </span>
             )}
           </p>

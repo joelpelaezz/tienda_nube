@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Image from 'next/image';
 import { signIn } from 'next-auth/react';
+import { signInWithRetry } from '@/lib/sign-in';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import '@/app/auth.css';
@@ -57,13 +58,12 @@ export default function RegisterPage() {
       }
 
       // Auto sign in after registration → session saved in JWT cookie
-      const result = await signIn('credentials', {
+      const result = await signInWithRetry(signIn, {
         email: formData.email,
         password: formData.password,
-        redirect: false,
       });
 
-      if (result?.error) {
+      if (!result.ok) {
         router.push('/ingresar');
       } else {
         router.push('/');

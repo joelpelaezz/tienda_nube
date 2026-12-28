@@ -3,29 +3,23 @@
 import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
 import { requireAdmin } from '@/lib/auth';
+import { slugify } from '@/lib/slug';
 import { categories } from '@/drizzle/schema';
 import { asc, eq, isNull } from 'drizzle-orm';
 
-function generateSlug(name: string): string {
-  return name
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9\s-]/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-')
-    .trim();
-}
-
-export async function createCategory(formData: FormData) {
+export async function createCategory(formData: FormData): Promise<{
+  error?: string;
+  category?: { id: number; name: string; slug: string; parentId: number | null; position: number };
+}> {
   await requireAdmin();
   const name = formData.get('name') as string;
-  const slug = formData.get('slug') as string || generateSlug(name);
+  const slug = formData.get('slug') as string || slugify(name ?? '');
   const parentId = formData.get('parentId') as string;
 
   if (!name?.trim()) {
     return { error: 'El nombre es obligatorio.' };
   }
+  if (!slug) return { error: 'El nombre tiene que incluir letras o números.' };
 
   // Check slug uniqueness
   const existing = await db.query.categories.findFirst({
@@ -35,14 +29,15 @@ export async function createCategory(formData: FormData) {
     return { error: 'Ya existe una categoría con ese slug.' };
   }
 
-  await db.insert(categories).values({
+  const [category] = await db.insert(categories).values({
     name: name.trim(),
     slug,
     parentId: parentId ? parseInt(parentId) : null,
     position: 0,
-  });
+  }).returning();
 
   revalidatePath('/admin/categorias');
+  return { category };
 }
 
 export async function updateCategory(id: number, formData: FormData) {

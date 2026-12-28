@@ -37,7 +37,7 @@ describe('category mutation authorization', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(db.query.categories.findFirst).mockResolvedValue(undefined);
-    vi.mocked(db.insert).mockReturnValue({ values: vi.fn().mockResolvedValue(undefined) } as never);
+    vi.mocked(db.insert).mockReturnValue({ values: vi.fn(() => ({ returning: vi.fn().mockResolvedValue([]) })) } as never);
     vi.mocked(db.update).mockReturnValue({ set: vi.fn(() => ({ where: vi.fn().mockResolvedValue(undefined) })) } as never);
     vi.mocked(db.delete).mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) } as never);
     vi.mocked(db.select)
@@ -61,7 +61,7 @@ describe('category mutation authorization', () => {
       }
 
       vi.mocked(auth).mockResolvedValue({ user: { id: '1', role: 'admin' } } as never);
-      await expect(invoke()).resolves.toBeUndefined();
+      expect((await invoke() as { error?: string } | undefined)?.error).toBeUndefined();
       if (name === 'create') expect(db.insert).toHaveBeenCalled();
       if (name === 'update') expect(db.update).toHaveBeenCalled();
       if (name === 'delete') expect(db.delete).toHaveBeenCalled();

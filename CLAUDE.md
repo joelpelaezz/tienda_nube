@@ -1,0 +1,111 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Single-store e-commerce (storefront + `/admin` back office) for Tendencia Shop: Next.js 16 App Router, React 19, Drizzle ORM on PostgreSQL, NextAuth v5, Zustand cart, Tailwind 3. Deployed on Vercel with Neon and Vercel Blob. UI copy and error messages are in Rioplatense Spanish.
+
+## Commands
+
+```bash
+docker compose up -d       # local PostgreSQL 16 on port 5434
+npm run dev                # http://localhost:3090
+npm run lint
+npx tsc --noEmit           # type check without building
+
+npm test                                             # all Vitest unit tests (src/**/*.test.ts)
+npx vitest run src/lib/products/pricing.test.ts      # one file
+npx vitest run -t "part of the test name"            # by name
+
+npx playwright test e2e/shipping.spec.ts             # E2E; starts or reuses the dev server
+```
+
+E2E specs need a seeded local database and an admin user (`admin@tienda.com` / `admin123` by default). `shipping.spec.ts` also reads `E2E_ADMIN_EMAIL` / `E2E_ADMIN_PASSWORD`.
+
+`postgres.integration.test.ts` (payment webhook) is skipped unless `PAYMENT_AUDIT_RUN=1`, and only connects to one specific disposable Docker container.
+
+### Database scripts
+
+- New local database: use `npm run db:push`. `db:migrate` fails on an empty database because migration `0001` references `users`, which is only created in `0002`.
+- `npm run db:seed` loads sample products. **It deletes all products, variants, images and categories first**, so never run it against a remote database.
+- `npx tsx scripts/seed-admin.ts <email> <password>` creates or promotes an admin. It has an insecure default password and prints the password; local use only.
+- `tsx` scripts do not load `.env.local`. Without `POSTGRES_URL` in the shell they use the local Docker database.
+
+## Database schema and migrations
+
+The schema is `src/drizzle/schema.ts` and migrations are in `src/drizzle/migrations`. The root `drizzle/` folder is a stale, git-ignored leftover, and the README's structure section still describes it.
+
+Existing migrations and their journal are frozen history: do not edit or reorder them. Several were written by hand (including data backfills), and some snapshots are missing. `0020_snapshot.json` is the base for the next `db:generate`.
+
+Empty remote databases are created by a guarded baseline runner instead of `db:migrate`. It replays corrected copies of `0000`–`0017` from `experiments/baseline-reference/`, then the real `0018`–`0020`. Read `BASELINE-CANDIDATE.md` before touching any of this:
+
+- `npm run build` triggers `prebuild` → `scripts/baseline-preview.ts`, which writes to the database only when `VERCEL_ENV=preview` and `BASELINE_PREVIEW_APPLY=1`.
+- `scripts/baseline-production.ts` is manual only. Never connect it to a build, and never persist `BASELINE_PRODUCTION_APPLY` in Vercel.
+- The runner checks for exactly 21 migrations and a fixed final timestamp, so adding a migration means reviewing those checks too.
+
+`src/lib/db-config.ts` falls back to the local database only outside production and Vercel deployments; elsewhere a missing `POSTGRES_URL` throws on purpose.
+
+## Architecture
+
+Pages are mostly server components that query Drizzle directly. Admin mutations are server actions in an `actions.ts` next to each `src/app/admin/<section>`; API routes serve client-side fetches, webhooks and cron. Rules shared between them live in `src/lib`, and that is where most unit tests are.
+
+### Authorization
+
+`src/lib/auth.ts` has one guard per entry point: `requireAdmin()` for server actions (throws), `assertAdminRequest()` for API routes (returns a response), `requireAdminPage()` for the admin layout (redirects).
+
+The middleware only enforces access on `/admin` pages. Its matcher also lists `/api/admin`, `/api/inventory` and `/api/upload`, but those requests pass straight through, so **every privileged action and route must call its own guard**, before any database access. `src/admin-authorization.test.ts` checks this by calling handlers directly; add new privileged ones there.
+
+Roles (`customer` / `admin`) are stored in the JWT at login, so a role change needs a new login. `getSettings()` is deliberately unguarded because the storefront uses it.
+
+### Money and prices
+
+All amounts are integer cents of ARS; convert to pesos only at the edges (forms, display, Mercado Pago). Always compute prices with `getEffectivePriceCents()` in `src/lib/products/pricing.ts`, which defines the precedence between variant, offer and transfer prices. A null or zero price means "ask for the price", never free: check `isSellablePrice()`.
+
+### Stock and order lifecycle
+
+Available stock is `stock - reservedStock`. If a product has variants, stock lives on `product_variants`; otherwise it lives on `products`. Digital products skip stock entirely.
+
+1. `createOrder` (`src/app/checkout/actions.ts`) requires a logged-in user, recalculates prices, coupon and shipping from the database (client values are not trusted), and increases `reservedStock` in the same transaction that creates the `pending` order.
+2. An order leaves `pending` through one of three paths:
+   - the Mercado Pago webhook, which confirms it and turns the reservation into a sale
+   - `updateOrderStatus` in `src/app/admin/ventas/actions.ts`, which sells or releases the reservation
+   - `POST /api/orders/expire`, which cancels old orders and releases the reservation. It requires `Authorization: Bearer $CRON_SECRET`, and nothing in the repo schedules it.
+
+These three paths can race, so each one locks or atomically claims the order row, changes stock with conditional updates (`WHERE reserved_stock >= quantity`), and clears `order_items.stock_reserved`. Keep all three consistent when changing any of them. Every change to physical `stock` also adds a row to `stock_movements` (variants) or `product_stock_movements` (simple products).
+
+Status names, badges and the admin work queues ("Por cobrar", "Por empaquetar"…) come from `src/lib/orders/status.ts`. `confirmed` means paid, and only `PAID_STATUSES` count as income.
+
+### Mercado Pago webhook
+
+`src/app/api/mercadopago/webhook/route.ts` uses the helpers in `src/lib/payment-security.ts`. It verifies the signature, takes an advisory lock per payment, then fetches the payment from the provider instead of trusting the notification body. Each payment is recorded once in `order_payments`. Anything unexpected (mismatched amount, chargeback, unknown order) goes to `payment_exceptions` for manual review and still returns 200, while transient failures return 500 so the provider retries.
+
+### Store settings
+
+Settings are string key/value rows in `settings`, mapped to the typed `StoreSettings` in `src/app/admin/configuracion/actions.ts`. To add one, extend the interface and its default in `getSettings()`; `saveSettings()` derives the snake_case key from the camelCase name. The settings menu is driven by `src/app/admin/configuracion/sections.ts`.
+
+### Product form
+
+Creating and editing a product share one client form, `src/components/admin/product-form/ProductForm.tsx`, and one server action, `saveProduct()` in `src/app/admin/productos/actions.ts`, which saves fields, photos, categories and variants in a single transaction. The rules both sides use (parsing, validation, variant combinations) are in `src/lib/products/product-form.ts`.
+
+- `saveProduct()` returns errors per field instead of throwing, because Next.js hides thrown messages in production.
+- With variants, the product's own price, offer and transfer price are saved as null; each variant has its own.
+- Variants are matched by id and hidden (`is_visible = false`) when removed, never deleted. The stock of existing variants only changes from the inventory section.
+- Renaming a product keeps its slug.
+
+### Images
+
+The browser resizes product photos before uploading (`src/lib/images/prepare-image.ts`) because Vercel rejects request bodies over 4.5 MB.
+
+`/api/upload` validates images with `sharp`, optionally converts them to WebP (a store setting), and stores them in Vercel Blob under a prefix per environment. New external image hosts must be added to `next.config.js`.
+
+### Admin shell
+
+The menu and the topbar search are both driven by `src/lib/admin/navigation.ts`. Its test fails if an entry points to a missing or `ComingSoon` page, so unfinished sections stay out of the menu. Use `formatPrice()` from `src/lib/utils/format.ts` for amounts instead of a local formatter. Customer-facing overlays go inside `StorefrontOnly` in the root layout.
+
+## Environment variables
+
+Start from `.env.example`. It does not list `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`, `NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY`, or the Vercel Blob credentials needed for uploads.
+
+## Conventions
+
+- `C4-TRACE:` comments explain the reason for a security or integrity decision. Keep them accurate when changing the code around them.
+- `sdd/<feature>/` holds the proposal, spec, design and task documents for larger features.

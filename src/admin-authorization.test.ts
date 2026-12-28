@@ -11,7 +11,7 @@ vi.mock('@/lib/db', () => {
     query[method] = vi.fn(() => query);
   }
   query.then = (resolve: (rows: unknown[]) => unknown) => Promise.resolve([]).then(resolve);
-  return { db: { select: vi.fn(() => query), selectDistinct: vi.fn(() => query), insert: vi.fn(() => query), update: vi.fn(() => query) } };
+  return { db: { transaction: vi.fn(), select: vi.fn(() => query), selectDistinct: vi.fn(() => query), insert: vi.fn(() => query), update: vi.fn(() => query) } };
 });
 
 import { auth } from '@/auth';
@@ -26,6 +26,8 @@ import { getInventoryProducts } from '@/app/admin/inventario/actions';
 import { createShippingMethod, getShippingConfiguration, saveShippingRule, updateShippingMethod } from '@/app/admin/envios/actions';
 import { getContactMessages, updateContactMessageStatus } from '@/app/admin/clientes/mensajes/actions';
 import { getNewsletterSubscribers, updateNewsletterSubscriberStatus } from '@/app/admin/suscripciones/actions';
+import { bulkUpdateProducts, saveProduct } from '@/app/admin/productos/actions';
+import { createFormState, toProductInput } from '@/lib/products/product-form';
 import { middleware } from '@/middleware';
 
 const request = (path: string, body?: unknown) => new NextRequest(`http://localhost${path}`, body === undefined ? undefined : {
@@ -88,6 +90,22 @@ describe('privileged request and action boundaries', () => {
       expect(vi.mocked(db.select).mock.calls.length + vi.mocked(db.insert).mock.calls.length + vi.mocked(db.update).mock.calls.length).toBeGreaterThan(0);
     });
   }
+  it('product save and delete reject anonymous and customer actions before database access', async () => {
+    const input = { ...toProductInput(createFormState(null, []), []), name: 'Taza', price: 100 };
+    for (const [role, status] of [['anonymous', 401], ['customer', 403]] as const) {
+      session(role);
+      await expect(saveProduct(1, input)).rejects.toMatchObject({ status });
+      await expect(bulkUpdateProducts([1], { type: 'delete' })).rejects.toMatchObject({ status });
+      expect(db.transaction).not.toHaveBeenCalled();
+      expect(db.select).not.toHaveBeenCalled();
+    }
+  });
+  it('product save validates on the server even for admins', async () => {
+    session('admin');
+    const input = { ...toProductInput(createFormState(null, []), []), name: '', price: -1 };
+    expect(await saveProduct(null, input)).toMatchObject({ ok: false, errors: { name: expect.any(String), price: expect.any(String) } });
+    expect(db.transaction).not.toHaveBeenCalled();
+  });
   it('allows anonymous availability through middleware and the handler', async () => {
     session('anonymous');
     const req = request('/api/inventory/availability', { items: [{ productId: 123 }] });

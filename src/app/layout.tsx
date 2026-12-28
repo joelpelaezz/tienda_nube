@@ -3,6 +3,7 @@ import './globals.css';
 import CookieBar from '@/components/CookieBar';
 import QuickShopProvider from '@/components/QuickShopProvider';
 import Providers from '@/components/Providers';
+import StorefrontOnly from '@/components/StorefrontOnly';
 import WhatsAppFloatingButton from '@/components/WhatsAppFloatingButton';
 
 export const viewport: Viewport = {
@@ -34,9 +35,11 @@ export default function RootLayout({
       <body>
         <Providers>
           {children}
-          <CookieBar />
-          <QuickShopProvider />
-          <WhatsAppFloatingButton />
+          <StorefrontOnly>
+            <CookieBar />
+            <QuickShopProvider />
+            <WhatsAppFloatingButton />
+          </StorefrontOnly>
         </Providers>
       </body>
     </html>

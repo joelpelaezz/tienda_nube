@@ -1,6 +1,9 @@
+import { Geist } from 'next/font/google';
 import AdminLayout from '@/components/admin/AdminLayout';
 import { requireAdminPage } from '@/lib/auth';
 import './admin.css';
+
+const geist = Geist({ subsets: ['latin'], variable: '--font-geist' });
 
 export const metadata = {
   title: 'Admin — Tendencia Shop',
@@ -14,5 +17,9 @@ export default async function AdminRootLayout({
 }) {
   // C4-TRACE: defense in depth using the same verified session as actions/APIs.
   await requireAdminPage();
-  return <AdminLayout>{children}</AdminLayout>;
+  return (
+    <div className={geist.variable}>
+      <AdminLayout>{children}</AdminLayout>
+    </div>
+  );
 }
