@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
-import { getPaymentMethods, savePaymentMethods } from '../actions';
+import { getPaymentMethods, getSettings, savePaymentMethods, saveSettings } from '../actions';
+import { TextField } from '../components/fields';
+import { getAliasError, getCbuError, hasBankDetails } from '@/lib/bank-transfer';
 import ConfigSectionShell from '../components/ConfigSectionShell';
 
 type EditableMethod = {
@@ -36,10 +38,18 @@ const SECTIONS: { type: string; label: string }[] = [
 // C4-TRACE: payment methods section keeps its own save scope, isolated from other topics.
 export default function MediosPagoPage() {
   const [methods, setMethods] = useState<EditableMethod[]>([]);
+  const [bank, setBank] = useState({ bankTransferHolder: '', bankTransferAlias: '', bankTransferCbu: '' });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    getPaymentMethods().then((stored) => {
+    let active = true;
+    Promise.all([getPaymentMethods(), getSettings()]).then(([stored, settings]) => {
+      if (!active) return;
+      setBank({
+        bankTransferHolder: settings.bankTransferHolder,
+        bankTransferAlias: settings.bankTransferAlias,
+        bankTransferCbu: settings.bankTransferCbu,
+      });
       setMethods(DEFAULT_PAYMENT_METHODS.map((fallback) => {
         const existing = stored.find((method) => method.id === fallback.id);
         return {
@@ -54,6 +64,7 @@ export default function MediosPagoPage() {
       }));
       setLoading(false);
     });
+    return () => { active = false; };
   }, []);
 
   const toggleMethod = (id: string) => {
@@ -66,7 +77,13 @@ export default function MediosPagoPage() {
       : method));
   };
 
+  const transferActive = methods.some((method) => method.id === 'transferencia' && method.isActive);
+  const aliasError = getAliasError(bank.bankTransferAlias);
+  const cbuError = getCbuError(bank.bankTransferCbu);
   const handleSave = async () => {
+    if (aliasError || cbuError) throw new Error('Revisá los datos de tu cuenta.');
+    if (transferActive && !hasBankDetails(bank)) throw new Error('Cargá tu alias o tu CBU para poder cobrar por transferencia.');
+    await saveSettings(bank);
     await savePaymentMethods(methods.map((method) => ({
       id: method.id,
       name: method.name,
@@ -152,6 +169,38 @@ export default function MediosPagoPage() {
           })}
         </div>
       </div>
+      {(transferActive || hasBankDetails(bank)) && (
+        <div className="admin-card">
+          <div className="admin-card-header">
+            <h2 className="admin-card-title">Tu cuenta para transferencias</h2>
+          </div>
+          <div className="admin-card-body">
+            <TextField
+              id="bank-holder"
+              label="Titular"
+              value={bank.bankTransferHolder}
+              onChange={(bankTransferHolder) => setBank((current) => ({ ...current, bankTransferHolder }))}
+              hint="Ayuda al cliente a confirmar que le transfiere a la persona correcta."
+            />
+            <TextField
+              id="bank-alias"
+              label="Alias"
+              value={bank.bankTransferAlias}
+              onChange={(bankTransferAlias) => setBank((current) => ({ ...current, bankTransferAlias }))}
+              placeholder="mi.tienda"
+              error={aliasError ?? undefined}
+            />
+            <TextField
+              id="bank-cbu"
+              label="CBU o CVU"
+              value={bank.bankTransferCbu}
+              onChange={(bankTransferCbu) => setBank((current) => ({ ...current, bankTransferCbu }))}
+              error={cbuError ?? undefined}
+              hint="El cliente ve estos datos después de hacer un pedido con transferencia."
+            />
+          </div>
+        </div>
+      )}
     </ConfigSectionShell>
   );
 }

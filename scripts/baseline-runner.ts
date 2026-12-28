@@ -15,7 +15,11 @@ type Target = {
 };
 
 const LOCK_KEY = 7_382_914_021;
-const LAST_TIMESTAMP = 1_792_497_100_143;
+const MIGRATION_COUNT = 22;
+const LAST_TIMESTAMP = 1_798_488_518_183;
+// The baseline before 0021. It is the only existing database this runner upgrades.
+const PREVIOUS_MIGRATION_COUNT = 21;
+const PREVIOUS_LAST_TIMESTAMP = 1_792_497_100_143;
 const REQUIRED_PAYMENT_TABLES = ['order_payments', 'payment_exceptions'];
 const REQUIRED_PUBLIC_TABLES = [
   'accounts', 'categories', 'communication_events', 'contact_messages', 'coupons', 'customers',
@@ -170,15 +174,18 @@ function isEmptyApplicationTarget(state: DatabaseState): boolean {
     state.publicTables.length === 0 && state.migrationCount === null;
 }
 
-function isCompleteBaseline(state: DatabaseState): boolean {
+function isCompleteBaseline(state: DatabaseState, count = MIGRATION_COUNT, lastTimestamp = LAST_TIMESTAMP): boolean {
   const expectedTables = new Set(REQUIRED_PUBLIC_TABLES);
   const actualTables = new Set(state.publicTables);
   const tablesMatch = actualTables.size === expectedTables.size &&
     [...expectedTables].every((table) => actualTables.has(table));
   const schemasMatch = state.schemas.every((schema) => schema === 'neon_auth' || schema === 'drizzle');
-  return schemasMatch && state.migrationCount === 21 && Number(state.latestMigration) === LAST_TIMESTAMP &&
+  return schemasMatch && state.migrationCount === count && Number(state.latestMigration) === lastTimestamp &&
     state.hasRequiredPaymentTables && tablesMatch;
 }
+
+const isPreviousBaseline = (state: DatabaseState) =>
+  isCompleteBaseline(state, PREVIOUS_MIGRATION_COUNT, PREVIOUS_LAST_TIMESTAMP);
 
 function assertEmptyApplicationTarget(state: DatabaseState): void {
   if (!isEmptyApplicationTarget(state)) {
@@ -223,6 +230,8 @@ async function runBaselineInternal(
       console.info(JSON.stringify({
         status: eligible
           ? (state.schemas.includes('neon_auth') ? 'neon-managed-schema-only-eligible-for-review' : 'empty-eligible-for-review')
+          : isCompleteBaseline(state) ? 'complete-baseline-no-op'
+          : isPreviousBaseline(state) ? 'previous-baseline-eligible-for-upgrade'
           : 'non-empty-review-required',
         target: { host: target.host, database: target.database, user: target.user, environment: target.environment },
         postgresVersion: identity[0].version,
@@ -245,13 +254,19 @@ async function runBaselineInternal(
       console.info('Known complete baseline already present; no-op.');
       return;
     }
+    const currentPath = resolve(dirname(fileURLToPath(import.meta.url)), '../src/drizzle/migrations');
+    if (isPreviousBaseline(state)) {
+      await migrate(drizzle(sql), { migrationsFolder: currentPath });
+      await verifyResult(sql);
+      console.info('Known previous baseline upgraded and post-migration checks passed.');
+      return;
+    }
     assertEmptyApplicationTarget(state);
     console.info(`Empty-target preflight passed for explicitly expected ${target.environment} database; PostgreSQL ${identity[0].version}.`);
 
     const db = drizzle(sql);
     const runnerDir = dirname(fileURLToPath(import.meta.url));
     const baselinePath = resolve(runnerDir, '../experiments/baseline-reference/migrations');
-    const currentPath = resolve(runnerDir, '../src/drizzle/migrations');
     await migrate(db, { migrationsFolder: baselinePath });
     await migrate(db, { migrationsFolder: currentPath });
     await verifyResult(sql);

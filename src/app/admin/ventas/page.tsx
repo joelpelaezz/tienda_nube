@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import { orders, orderPayments, paymentExceptions, orderItems, customers } from '@/drizzle/schema';
 import { eq, sql, desc, ilike, and, or, count, inArray, isNotNull } from 'drizzle-orm';
 import { countQueues, getStatusBadgeClass, getStatusesForFilter, getStatusLabel, ORDER_QUEUES } from '@/lib/orders/status';
+import { PAYMENT_METHOD_LABELS, isCheckoutPaymentMethod } from '@/lib/checkout-totals';
 import { formatPrice } from '@/lib/utils/format';
 
 export const dynamic = 'force-dynamic';
@@ -40,6 +41,7 @@ async function getOrdersData(page: number, perPage: number, search: string, stat
       orderNumber: orders.orderNumber,
       status: orders.status,
       total: orders.total,
+      paymentMethod: orders.paymentMethod,
       createdAt: orders.createdAt,
       customerFirstName: customers.firstName,
       customerLastName: customers.lastName,
@@ -196,6 +198,9 @@ export default async function VentasPage({ searchParams: searchParamsPromise }: 
                   </td>
                   <td className="admin-td-bold">
                     {formatPrice(order.total)}
+                    {isCheckoutPaymentMethod(order.paymentMethod) && (
+                      <div className="admin-td-muted" style={{ fontWeight: 'normal' }}>{PAYMENT_METHOD_LABELS[order.paymentMethod]}</div>
+                    )}
                   </td>
                   <td className="admin-td-muted">
                     {formatDate(order.createdAt)}

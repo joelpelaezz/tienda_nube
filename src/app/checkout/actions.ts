@@ -4,15 +4,21 @@ import { db } from '@/lib/db';
 import { orders, orderItems, customers, products, coupons, productVariants } from '@/drizzle/schema';
 import { eq, inArray, and, gte, lte, isNull, sql } from 'drizzle-orm';
 import { getShippingQuotes, isValidPostalCode } from '@/lib/shipping';
+import { hasVisibleVariants } from '@/lib/products/has-variants';
 import { getEffectivePriceCents } from '@/lib/products/pricing';
 import { getCurrentSession } from '@/lib/auth';
 import { getSettings } from '@/app/admin/configuracion/actions';
 import { requireSellableUnitPrice, validateCouponRecord, type CouponValidationResult } from '@/lib/coupon-validation';
 import { parsePositiveId } from '@/lib/payment-security';
+import { getCheckoutMethods, getCheckoutTotals, type CheckoutPaymentMethod } from '@/lib/checkout-totals';
+import { getStorePaymentMethods } from '@/lib/store-payments';
 
 // C4-TRACE: order totals use sellable DB prices and coupons are revalidated under a transaction row lock.
 
 export type CouponValidation = CouponValidationResult;
+
+/** A problem the customer can fix. createOrder returns it, because Next.js hides thrown messages in production. */
+class CheckoutError extends Error {}
 
 export async function validateCoupon(
   code: string,
@@ -39,56 +45,9 @@ interface CartItemData {
   variantId?: number | null;  // NEW
 }
 
-export async function createOrder(
-  formData: {
-    firstName: string;
-    lastName: string;
-    email: string;
-    phone: string;
-    address?: string;
-    postalCode?: string;
-    shippingMethod?: string;
-    notes?: string;
-  },
-  cartItems: CartItemData[],
-  // Only the code travels from the browser. Discount type/value are always
-  // re-read from the database so the client cannot inflate a discount.
-  couponCodeInput?: string | null
-) {
-  const session = await getCurrentSession();
-  const userId = parsePositiveId(session?.userId);
-  if (!userId) {
-    throw new Error('Iniciá sesión para completar tu compra');
-  }
-
-  if (!cartItems || cartItems.length === 0) {
-    throw new Error('El carrito está vacío');
-  }
-  if (cartItems.some((item) => !Number.isInteger(item.quantity) || item.quantity <= 0)) {
-    throw new Error('La cantidad de productos no es válida');
-  }
-
-  // C4-TRACE: checkout requirements configured by the admin are enforced server-side.
-  const checkoutOptions = await getSettings();
-  if (checkoutOptions.checkoutRequirePhone && !formData.phone?.trim()) {
-    throw new Error('Ingresá tu teléfono de contacto');
-  }
-  if (checkoutOptions.checkoutNoteEnabled && checkoutOptions.checkoutNoteRequired && !formData.notes?.trim()) {
-    throw new Error('Completá las notas del pedido');
-  }
-
-  const normalizedCartItems = Array.from(
-    cartItems.reduce((items, item) => {
-      const key = `${item.id}:${item.variantId ?? 'base'}`;
-      const existing = items.get(key);
-      if (existing) existing.quantity += item.quantity;
-      else items.set(key, { ...item });
-      return items;
-    }, new Map<string, CartItemData>()).values()
-  );
-
-  // ── Security: recalculate total from DB prices (prevents client tampering) ──
-  const productIds = normalizedCartItems.map((item) => item.id).filter(Boolean);
+/** Products and variants of a cart that can be bought now, with their prices. */
+async function loadCartCatalog(items: Array<{ id: number; variantId?: number | null }>) {
+  const productIds = items.map((item) => item.id).filter(Boolean);
   const dbProducts = productIds.length > 0
       ? await db
         .select({
@@ -96,17 +55,18 @@ export async function createOrder(
           name: products.name,
           price: products.price,
           priceOffer: products.priceOffer,
+          priceTransfer: products.priceTransfer,
           isVisible: products.isVisible,
           stock: products.stock,
           reservedStock: products.reservedStock,
           productType: products.productType,
-          hasVariants: sql<boolean>`exists (select 1 from product_variants pv where pv.product_id = ${products.id})`,
+          hasVariants: hasVisibleVariants,
         })
         .from(products)
         .where(and(inArray(products.id, productIds), eq(products.isVisible, true)))
       : [];
 
-  const variantIds = normalizedCartItems.flatMap((item) => item.variantId ? [item.variantId] : []);
+  const variantIds = items.flatMap((item) => item.variantId ? [item.variantId] : []);
   const dbVariants = variantIds.length
       ? await db.select({
         id: productVariants.id,
@@ -120,25 +80,123 @@ export async function createOrder(
       }).from(productVariants).where(and(inArray(productVariants.id, variantIds), eq(productVariants.isVisible, true)))
     : [];
   const variantMap = new Map(dbVariants.map((variant) => [variant.id, variant]));
+  return { dbProducts, variantMap };
+}
 
-  let subtotal = 0;
-  const unitPrices = new Map<string, number>();
-  for (const item of normalizedCartItems) {
-    const product = item.id ? dbProducts.find((candidate) => candidate.id === item.id) : undefined;
-    if (!product) throw new Error(`Producto no disponible: ${item.name}`);
-    const variant = item.variantId ? variantMap.get(item.variantId) : undefined;
-    if (item.variantId && (!variant || variant.productId !== item.id)) {
-      throw new Error(`Variante no disponible para "${item.name}"`);
-    }
-    const unitPrice = requireSellableUnitPrice(getEffectivePriceCents({
+type CartCatalog = Awaited<ReturnType<typeof loadCartCatalog>>;
+
+function getItemPrices(product: CartCatalog['dbProducts'][number], variant?: { price: number | null; priceOffer: number | null }) {
+  return {
+    price: getEffectivePriceCents({
       regularPrice: product.price,
       offerPrice: product.priceOffer,
       variantRegularPrice: variant?.price,
       variantOfferPrice: variant?.priceOffer,
-    }), product.name);
-    unitPrices.set(`${item.id}:${item.variantId ?? 'base'}`, unitPrice);
-    subtotal += unitPrice * item.quantity;
+    }),
+    // Variants have no transfer price of their own; they use the general discount.
+    transferPrice: variant ? null : product.priceTransfer,
+  };
+}
+
+/** Current prices for a cart that may have been saved in the browser days ago. */
+export async function getCartPrices(items: Array<{ id: number; variantId?: number | null }>) {
+  const valid = items.slice(0, 200).filter((item) => parsePositiveId(item.id) && (item.variantId == null || parsePositiveId(item.variantId)));
+  const { dbProducts, variantMap } = await loadCartCatalog(valid);
+  const prices: Record<string, { price: number; transferPrice: number | null }> = {};
+  for (const item of valid) {
+    const product = dbProducts.find((candidate) => candidate.id === item.id);
+    const variant = item.variantId ? variantMap.get(item.variantId) : undefined;
+    if (!product || (item.variantId && variant?.productId !== item.id)) continue;
+    const { price, transferPrice } = getItemPrices(product, variant);
+    if (price != null && price > 0) prices[`${item.id}:${item.variantId ?? 'base'}`] = { price, transferPrice };
   }
+  return prices;
+}
+
+export async function createOrder(...args: Parameters<typeof placeOrder>) {
+  try {
+    return { ok: true as const, ...await placeOrder(...args) };
+  } catch (error) {
+    if (error instanceof CheckoutError) return { ok: false as const, error: error.message };
+    throw error;
+  }
+}
+
+async function placeOrder(
+  formData: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    phone: string;
+    address?: string;
+    postalCode?: string;
+    shippingMethod?: string;
+    notes?: string;
+  },
+  cartItems: CartItemData[],
+  // Only the code travels from the browser. Discount type/value are always
+  // re-read from the database so the client cannot inflate a discount.
+  couponCodeInput: string | null,
+  paymentMethod: CheckoutPaymentMethod,
+  /** What the customer saw. Only used to refuse the order when it no longer matches. */
+  expectedTotal: number,
+) {
+  const session = await getCurrentSession();
+  const userId = parsePositiveId(session?.userId);
+  if (!userId) {
+    throw new CheckoutError('Iniciá sesión para completar tu compra');
+  }
+
+  if (!cartItems || cartItems.length === 0) {
+    throw new CheckoutError('El carrito está vacío');
+  }
+  if (cartItems.some((item) => !Number.isInteger(item.quantity) || item.quantity <= 0)) {
+    throw new CheckoutError('La cantidad de productos no es válida');
+  }
+
+  // C4-TRACE: checkout requirements configured by the admin are enforced server-side.
+  const checkoutOptions = await getSettings();
+  if (checkoutOptions.checkoutRequirePhone && !formData.phone?.trim()) {
+    throw new CheckoutError('Ingresá tu teléfono de contacto');
+  }
+  if (checkoutOptions.checkoutNoteEnabled && checkoutOptions.checkoutNoteRequired && !formData.notes?.trim()) {
+    throw new CheckoutError('Completá las notas del pedido');
+  }
+
+  // C4-TRACE: the method decides the price, so it must be one the store really offers.
+  const activeMethods = await getStorePaymentMethods(checkoutOptions);
+  if (!getCheckoutMethods(activeMethods.map((method) => method.id), checkoutOptions).includes(paymentMethod)) {
+    throw new CheckoutError('Ese medio de pago ya no está disponible. Elegí otro.');
+  }
+
+  const normalizedCartItems = Array.from(
+    cartItems.reduce((items, item) => {
+      const key = `${item.id}:${item.variantId ?? 'base'}`;
+      const existing = items.get(key);
+      if (existing) existing.quantity += item.quantity;
+      else items.set(key, { ...item });
+      return items;
+    }, new Map<string, CartItemData>()).values()
+  );
+
+  // ── Security: recalculate total from DB prices (prevents client tampering) ──
+  const { dbProducts, variantMap } = await loadCartCatalog(normalizedCartItems);
+
+  const pricedItems = normalizedCartItems.map((item) => {
+    const product = item.id ? dbProducts.find((candidate) => candidate.id === item.id) : undefined;
+    if (!product) throw new CheckoutError(`Producto no disponible: ${item.name}`);
+    const variant = item.variantId ? variantMap.get(item.variantId) : undefined;
+    if (item.variantId && (!variant || variant.productId !== item.id)) {
+      throw new CheckoutError(`Variante no disponible para "${item.name}"`);
+    }
+    const { price, transferPrice } = getItemPrices(product, variant);
+    return { price: requireSellableUnitPrice(price, product.name), transferPrice, quantity: item.quantity };
+  });
+  const pricing = {
+    method: paymentMethod,
+    transferDiscountPercent: activeMethods.find((method) => method.id === 'transferencia')?.discountPercent ?? null,
+  };
+  const { unitPrices, subtotal } = getCheckoutTotals(pricedItems, pricing);
 
   // ── Order number ──
   const orderNumber = `TS-${Date.now()}`;
@@ -182,22 +240,20 @@ export async function createOrder(
         .for('update')
         .limit(1);
       const validation = validateCouponRecord(lockedCoupon, normalizedCode, subtotal);
-      if (!validation.valid) throw new Error(validation.message || 'El código de descuento no es válido');
+      if (!validation.valid) throw new CheckoutError(validation.message || 'El código de descuento no es válido');
 
       couponCode = validation.code;
-      discount = validation.type === 'percent'
-        ? Math.round(subtotal * (validation.discountValue / 100))
-        : Math.min(validation.discountValue, subtotal);
+      discount = getCheckoutTotals(pricedItems, { ...pricing, coupon: validation }).discount;
     }
 
     let shippingCost = 0;
     if (formData.postalCode || formData.shippingMethod) {
       if (!formData.postalCode || !formData.shippingMethod || !isValidPostalCode(formData.postalCode)) {
-        throw new Error('Ingresá un código postal y seleccioná un medio de envío válido');
+        throw new CheckoutError('Ingresá un código postal y seleccioná un medio de envío válido');
       }
       const quotes = await getShippingQuotes(formData.postalCode, subtotal - discount);
       const selectedQuote = quotes.find((quote) => quote.methodCode === formData.shippingMethod);
-      if (!selectedQuote) throw new Error('El medio de envío seleccionado ya no está disponible');
+      if (!selectedQuote) throw new CheckoutError('El medio de envío seleccionado ya no está disponible');
       shippingCost = selectedQuote.cost;
     }
 
@@ -205,7 +261,11 @@ export async function createOrder(
 
     // C4-TRACE: free checkouts are unsupported; reject before reservations or coupon consumption.
     if (!Number.isSafeInteger(total) || total <= 0) {
-      throw new Error('El total del pedido debe ser mayor a cero. Modificá el descuento o el carrito.');
+      throw new CheckoutError('El total del pedido debe ser mayor a cero. Modificá el descuento o el carrito.');
+    }
+
+    if (total !== expectedTotal) {
+      throw new CheckoutError('Algunos precios cambiaron. Revisá el nuevo total y volvé a confirmar.');
     }
 
     for (const item of normalizedCartItems) {
@@ -216,7 +276,7 @@ export async function createOrder(
         const variantId = item.variantId;
         const variant = variantMap.get(variantId);
         if (!variant || variant.productId !== item.id) {
-          throw new Error(`Variante no disponible para "${item.name}"`);
+          throw new CheckoutError(`Variante no disponible para "${item.name}"`);
         }
 
         const [updated] = await tx
@@ -232,13 +292,13 @@ export async function createOrder(
 
         if (!updated) {
           const available = Math.max(0, (variant.stock ?? 0) - (variant.reservedStock ?? 0));
-          throw new Error(`Stock insuficiente para "${variant.name}": solicitadas ${item.quantity}, disponibles ${available}`);
+          throw new CheckoutError(`Stock insuficiente para "${variant.name}": solicitadas ${item.quantity}, disponibles ${available}`);
         }
         continue;
       }
 
       if (product.hasVariants) {
-        throw new Error(`Elegí una variante disponible para "${item.name}"`);
+        throw new CheckoutError(`Elegí una variante disponible para "${item.name}"`);
       }
 
       const [updatedProduct] = await tx
@@ -253,7 +313,7 @@ export async function createOrder(
 
       if (!updatedProduct) {
         const available = Math.max(0, (product.stock ?? 0) - (product.reservedStock ?? 0));
-        throw new Error(`Stock insuficiente para "${product.name}" : solicitadas ${item.quantity}, disponibles ${available}`);
+        throw new CheckoutError(`Stock insuficiente para "${product.name}" : solicitadas ${item.quantity}, disponibles ${available}`);
       }
     }
     const [order] = await tx
@@ -271,6 +331,7 @@ export async function createOrder(
          postalCode: formData.postalCode || null,
          shippingMethod: formData.shippingMethod || null,
          shippingCost,
+        paymentMethod,
       })
       .returning();
 
@@ -287,18 +348,18 @@ export async function createOrder(
         .returning({ id: coupons.id });
 
       if (consumed.length === 0) {
-        throw new Error('Este código ya no está disponible');
+        throw new CheckoutError('Este código ya no está disponible');
       }
     }
 
-    await tx.insert(orderItems).values(normalizedCartItems.map((item) => ({
+    await tx.insert(orderItems).values(normalizedCartItems.map((item, index) => ({
       orderId: order.id,
       productId: item.id || null,
       variantId: item.variantId ?? null,
       stockReserved: dbProducts.find((candidate) => candidate.id === item.id)?.productType !== 'digital',
       productName: item.name,
       quantity: item.quantity,
-      unitPrice: unitPrices.get(`${item.id}:${item.variantId ?? 'base'}`)!,
+      unitPrice: unitPrices[index],
     })));
 
     return { orderId: order.id, orderNumber, total, subtotal, discount, shippingCost };

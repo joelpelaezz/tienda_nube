@@ -42,7 +42,7 @@ describe('inventory stock adjustments', () => {
     const mock = makeTx([[{ id: 7, stock: 10, reservedStock: 4, productId: 3 }], [{ productType: 'physical' }]]);
     db.transaction.mockImplementation((callback: (tx: unknown) => unknown) => callback(mock.tx));
 
-    const result = await updateVariantStock(7, 9, 999);
+    const result = await updateVariantStock(7, 9, 10);
 
     expect(mock.select.mock.results[0].value.for).toHaveBeenCalledWith('update');
     expect(mock.insert).toHaveBeenCalled();
@@ -54,16 +54,24 @@ describe('inventory stock adjustments', () => {
     const mock = makeTx([[{ id: 7, stock: 10, reservedStock: 5, productId: 3 }], [{ productType: 'physical' }]]);
     db.transaction.mockImplementation((callback: (tx: unknown) => unknown) => callback(mock.tx));
 
-    await expect(updateVariantStock(7, 4)).rejects.toThrow('hay 5 unidades reservadas');
+    expect(await updateVariantStock(7, 4)).toEqual({ success: false, error: expect.stringContaining('5 unidades reservadas') });
     expect(mock.update).not.toHaveBeenCalled();
     expect(mock.insert).not.toHaveBeenCalled();
+  });
+
+  it('does not overwrite a sale that happened while the admin was editing', async () => {
+    const mock = makeTx([[{ id: 7, stock: 8, reservedStock: 0, productId: 3 }], [{ productType: 'physical' }]]);
+    db.transaction.mockImplementation((callback: (tx: unknown) => unknown) => callback(mock.tx));
+
+    expect(await updateVariantStock(7, 15, 10)).toEqual({ success: false, error: expect.stringContaining('ahora hay 8') });
+    expect(mock.update).not.toHaveBeenCalled();
   });
 
   it('locks product stock and records movement from that same reserved-stock snapshot', async () => {
     const mock = makeTx([[{ id: 12, stock: 20, reservedStock: 6, productType: 'physical' }], []]);
     db.transaction.mockImplementation((callback: (tx: unknown) => unknown) => callback(mock.tx));
 
-    await updateProductStock(12, 18, 999);
+    await updateProductStock(12, 18, 20);
 
     expect(mock.select.mock.results[0].value.for).toHaveBeenCalledWith('update');
     expect(mock.values).toHaveBeenCalledWith(expect.objectContaining({ quantity: -2, stockAfter: 18, createdBy: 42 }));
@@ -73,7 +81,7 @@ describe('inventory stock adjustments', () => {
     const mock = makeTx([[{ id: 12, stock: 20, reservedStock: 0, productType: 'digital' }]]);
     db.transaction.mockImplementation((callback: (tx: unknown) => unknown) => callback(mock.tx));
 
-    await expect(updateProductStock(12, 18)).rejects.toThrow('Producto físico no encontrado');
+    expect(await updateProductStock(12, 18)).toMatchObject({ success: false });
     expect(mock.update).not.toHaveBeenCalled();
     expect(mock.insert).not.toHaveBeenCalled();
   });

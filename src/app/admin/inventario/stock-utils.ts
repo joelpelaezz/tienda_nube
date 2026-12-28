@@ -10,8 +10,4 @@ export function translateMovementType(type: string) {
   return labels[type] ?? type;
 }
 
-export function getStockLevel(stock: number) {
-  if (stock <= 0) return 'out';
-  if (stock <= 5) return 'low';
-  return 'ok';
-}
+export { getStockLevel } from '@/lib/products/listing';

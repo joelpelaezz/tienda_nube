@@ -58,6 +58,8 @@ interface CartState {
   removeItem: (id: number, variantId?: number | null) => void;
   updateQuantity: (id: number, quantity: number, variantId?: number | null) => void;
   updateAvailableStock: (id: number, variantId: number | null, availableStock: number | null) => void;
+  /** Prices from the server, by `${id}:${variantId ?? 'base'}`. */
+  updatePrices: (prices: Record<string, { price: number; transferPrice: number | null }>) => void;
   toggleCart: () => void;
   openCart: () => void;
   closeCart: () => void;
@@ -130,6 +132,12 @@ export const useCartStore = create<CartState>()(
           ? { ...item, availableStock }
           : item
       )),
+    }));
+  },
+
+  updatePrices: (prices) => {
+    set((state) => ({
+      items: state.items.map((item) => ({ ...item, ...prices[`${item.id}:${item.variantId ?? 'base'}`] })),
     }));
   },
 

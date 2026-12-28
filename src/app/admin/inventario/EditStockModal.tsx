@@ -52,19 +52,23 @@ export default function EditStockModal({
         const isVariant = variantId != null;
         const inventoryId = variantId ?? productId;
         if (inventoryId == null) throw new Error('No se identificó el elemento de inventario.');
-        if (isVariant) await updateVariantStock(inventoryId, parsedStock);
-        else await updateProductStock(inventoryId, parsedStock);
+        const result = await (isVariant ? updateVariantStock : updateProductStock)(inventoryId, parsedStock, currentStock);
+        if (!result.success) {
+          setError(result.error);
+          router.refresh();
+          return;
+        }
         onSaved(inventoryId, parsedStock, isVariant ? 'variant' : 'product');
         router.refresh();
         onClose();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'No se pudo actualizar el stock.');
+      } catch {
+        setError('No pudimos guardar el stock. Probá de nuevo.');
       }
     });
   };
 
   return (
-    <div className="admin-inventory-modal-overlay" role="presentation" onMouseDown={onClose}>
+    <div className="admin-inventory-modal-overlay" role="presentation" onMouseDown={onClose} onKeyDown={(event) => { if (event.key === 'Escape') onClose(); }}>
       <section
         className="admin-inventory-modal"
         role="dialog"
@@ -115,6 +119,7 @@ export default function EditStockModal({
             step="1"
             value={newStock}
             onChange={(event) => setNewStock(event.target.value)}
+            onKeyDown={(event) => { if (event.key === 'Enter') handleSave(); }}
             autoFocus
           />
           {error && <span className="admin-field-error">{error}</span>}

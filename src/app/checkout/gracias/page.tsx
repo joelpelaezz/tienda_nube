@@ -7,7 +7,11 @@ import CartDrawer from '@/components/CartDrawer';
 import { formatPrice } from '@/lib/utils/format';
 import { db } from '@/lib/db';
 import { orders } from '@/drizzle/schema';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
+import { getCurrentSession } from '@/lib/auth';
+import { hasBankDetails } from '@/lib/bank-transfer';
+import { parsePositiveId } from '@/lib/payment-security';
+import CopyButton from './CopyButton';
 import { getSettings } from '@/app/admin/configuracion/actions';
 
 export default async function CheckoutGraciasPage({
@@ -22,22 +26,66 @@ export default async function CheckoutGraciasPage({
   const storeSettings = await getSettings();
   const trackingMessage = storeSettings.checkoutTrackingMessage;
 
-  // Look up the real order total from DB using external_reference (orderId)
-  let orderNumber = '';
-  let total = 0;
-  if (params.order) {
-    const orderId = parseInt(params.order);
-    if (!isNaN(orderId)) {
-      const [order] = await db
-        .select({ orderNumber: orders.orderNumber, total: orders.total })
+  // C4-TRACE: an order, and the bank details to pay it, are only shown to the customer who placed it.
+  const orderId = parsePositiveId(params.order);
+  const userId = orderId ? parsePositiveId((await getCurrentSession())?.userId) : null;
+  const [order] = orderId && userId
+    ? await db
+        .select({ orderNumber: orders.orderNumber, total: orders.total, status: orders.status, paymentMethod: orders.paymentMethod })
         .from(orders)
-        .where(eq(orders.id, orderId))
-        .limit(1);
-      if (order) {
-        orderNumber = order.orderNumber;
-        total = order.total;
-      }
-    }
+        .where(and(eq(orders.id, orderId), eq(orders.userId, userId)))
+        .limit(1)
+    : [];
+  const orderNumber = order?.orderNumber ?? '';
+  const total = order?.total ?? 0;
+
+  if (order?.paymentMethod === 'transferencia' && order.status === 'pending' && hasBankDetails(storeSettings)) {
+    const rows = [
+      { label: 'Total a transferir', value: formatPrice(total), copy: String(total / 100) },
+      { label: 'Titular', value: storeSettings.bankTransferHolder },
+      { label: 'Alias', value: storeSettings.bankTransferAlias, copy: storeSettings.bankTransferAlias },
+      { label: 'CBU o CVU', value: storeSettings.bankTransferCbu, copy: storeSettings.bankTransferCbu },
+    ].filter((row) => row.value);
+    const whatsappNumber = storeSettings.whatsappNumber.replace(/\D/g, '');
+    const receiptMessage = `Hola, te paso el comprobante del pedido #${orderNumber} por ${formatPrice(total)}.`;
+
+    return (
+      <>
+        <Header />
+        <CartDrawer />
+        <main className="container py-16 text-center">
+          <h1 className="checkout-gracias-title">Hacé la transferencia</h1>
+          <p className="checkout-gracias-subtitle">
+            Tu pedido <strong>#{orderNumber}</strong> quedó registrado. Lo preparamos cuando recibamos el pago.
+          </p>
+          <dl className="checkout-gracias-details">
+            {rows.map((row) => (
+              <div key={row.label} className="ch-bank-row">
+                <dt>{row.label}</dt>
+                <dd>{row.value}</dd>
+                {row.copy && <CopyButton value={row.copy} label={row.label} />}
+              </div>
+            ))}
+          </dl>
+          <div className="checkout-gracias-actions">
+            {whatsappNumber && (
+              <a
+                href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(receiptMessage)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ch-btn ch-btn-primary"
+              >
+                Enviar comprobante por WhatsApp
+              </a>
+            )}
+            <Link href="/productos/" className="ch-btn ch-btn-secondary">
+              Seguir comprando
+            </Link>
+          </div>
+        </main>
+        <Footer />
+      </>
+    );
   }
 
   return (

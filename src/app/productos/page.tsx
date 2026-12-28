@@ -9,7 +9,8 @@ import { eq, desc, asc, and, or, ilike, sql, inArray } from 'drizzle-orm';
 import Link from 'next/link';
 import type { ProductCardData } from '@/types/product';
 import type { Metadata } from 'next';
-import { getPaymentMethods, getSettings } from '@/app/admin/configuracion/actions';
+import { getSettings } from '@/app/admin/configuracion/actions';
+import { getStorePaymentMethods } from '@/lib/store-payments';
 import { getVariantColorMetadata } from '@/lib/products/variant-color-metadata';
 
 export const metadata: Metadata = {
@@ -30,6 +31,13 @@ interface CatalogPageProps {
     page?: string;
   }>;
 }
+
+// C4-TRACE: products with variants have no price of their own; use the one their card shows.
+const cardPrice = sql`nullif(coalesce(${products.priceOffer}, ${products.price}, (
+  select min(coalesce(pv.price_offer, pv.price)) from product_variants pv
+  where pv.product_id = ${products.id} and pv.is_visible and coalesce(pv.price_offer, pv.price) > 0
+    and (${products.productType} = 'digital' or coalesce(pv.stock, 0) > pv.reserved_stock)
+)), 0)`;
 
 async function getProducts(params: Awaited<CatalogPageProps['searchParams']>) {
   const { q, categoria, color, disfraz, tamano, precio_desde, precio_hasta, orden, page } = params;
@@ -60,11 +68,11 @@ async function getProducts(params: Awaited<CatalogPageProps['searchParams']>) {
     const minPrice = precio_desde ? Number(precio_desde) : null;
     const maxPrice = precio_hasta ? Number(precio_hasta) : null;
     if (minPrice !== null && Number.isFinite(minPrice)) {
-      conditions.push(sql`coalesce(${products.priceOffer}, ${products.price}) >= ${Math.round(minPrice * 100)}`);
+      conditions.push(sql`${cardPrice} >= ${Math.round(minPrice * 100)}`);
     }
 
     if (maxPrice !== null && Number.isFinite(maxPrice)) {
-      conditions.push(sql`coalesce(${products.priceOffer}, ${products.price}) <= ${Math.round(maxPrice * 100)}`);
+      conditions.push(sql`${cardPrice} <= ${Math.round(maxPrice * 100)}`);
     }
 
     for (const variantFilter of [color, disfraz, tamano]) {
@@ -105,10 +113,10 @@ async function getProducts(params: Awaited<CatalogPageProps['searchParams']>) {
 
     switch (orden) {
       case 'precio-menor':
-        orderedQuery = orderedQuery.orderBy(sql`COALESCE(${products.priceOffer}, ${products.price}) ASC`) as unknown as typeof baseQuery;
+        orderedQuery = orderedQuery.orderBy(sql`${cardPrice} asc nulls last`) as unknown as typeof baseQuery;
         break;
       case 'precio-mayor':
-        orderedQuery = orderedQuery.orderBy(sql`COALESCE(${products.priceOffer}, ${products.price}) DESC`) as unknown as typeof baseQuery;
+        orderedQuery = orderedQuery.orderBy(sql`${cardPrice} desc nulls last`) as unknown as typeof baseQuery;
         break;
       case 'nombre-az':
         orderedQuery = orderedQuery.orderBy(products.name) as unknown as typeof baseQuery;
@@ -236,8 +244,9 @@ export default async function CatalogPage({ searchParams }: CatalogPageProps) {
   const categoriesList = await getCategories();
   const facets = await getFilterFacets();
   // C4-TRACE: pass the configured contact to catalog cards for price consultation.
-  const [paymentMethods, storeSettings] = await Promise.all([getPaymentMethods(), getSettings()]);
-  const showTransferPayment = paymentMethods.some((method) => method.isActive && method.id === 'transferencia');
+  const storeSettings = await getSettings();
+  const paymentMethods = await getStorePaymentMethods(storeSettings);
+  const showTransferPayment = paymentMethods.some((method) => method.id === 'transferencia');
   const buildFilterHref = (key: string, value?: string, removeKeys: string[] = []) => {
     const next = new URLSearchParams();
     for (const [param, paramValue] of Object.entries(params)) {
@@ -285,7 +294,7 @@ export default async function CatalogPage({ searchParams }: CatalogPageProps) {
           ))}
           <label htmlFor="catalogo-orden" className="catalogo-sort-label">Ordenar por</label>
           <select id="catalogo-orden" name="orden" className="catalogo-sort-select" defaultValue={params.orden || 'nuevo'}>
-            <option value="nuevo">Más vendidos</option>
+            <option value="nuevo">Más nuevos</option>
             <option value="precio-menor">Precio: menor a mayor</option>
             <option value="precio-mayor">Precio: mayor a menor</option>
             <option value="nombre-az">A - Z</option>

@@ -34,13 +34,13 @@ E2E specs need a seeded local database and an admin user (`admin@tienda.com` / `
 
 The schema is `src/drizzle/schema.ts` and migrations are in `src/drizzle/migrations`. The root `drizzle/` folder is a stale, git-ignored leftover, and the README's structure section still describes it.
 
-Existing migrations and their journal are frozen history: do not edit or reorder them. Several were written by hand (including data backfills), and some snapshots are missing. `0020_snapshot.json` is the base for the next `db:generate`.
+Existing migrations and their journal are frozen history: do not edit or reorder them. Several were written by hand (including data backfills), and some snapshots are missing. `0021_snapshot.json` is the base for the next `db:generate`.
 
-Empty remote databases are created by a guarded baseline runner instead of `db:migrate`. It replays corrected copies of `0000`–`0017` from `experiments/baseline-reference/`, then the real `0018`–`0020`. Read `BASELINE-CANDIDATE.md` before touching any of this:
+Empty remote databases are created by a guarded baseline runner instead of `db:migrate`. It replays corrected copies of `0000`–`0017` from `experiments/baseline-reference/`, then the real `0018`–`0021`. Read `BASELINE-CANDIDATE.md` before touching any of this:
 
 - `npm run build` triggers `prebuild` → `scripts/baseline-preview.ts`, which writes to the database only when `VERCEL_ENV=preview` and `BASELINE_PREVIEW_APPLY=1`.
 - `scripts/baseline-production.ts` is manual only. Never connect it to a build, and never persist `BASELINE_PRODUCTION_APPLY` in Vercel.
-- The runner checks for exactly 21 migrations and a fixed final timestamp, so adding a migration means reviewing those checks too.
+- The runner checks for an exact number of migrations and a fixed final timestamp. It also upgrades a database that is exactly one known version behind (21 → 22, `0021_order_payment_method`). Adding a migration means updating those constants.
 
 `src/lib/db-config.ts` falls back to the local database only outside production and Vercel deployments; elsewhere a missing `POSTGRES_URL` throws on purpose.
 
@@ -59,6 +59,12 @@ Roles (`customer` / `admin`) are stored in the JWT at login, so a role change ne
 ### Money and prices
 
 All amounts are integer cents of ARS; convert to pesos only at the edges (forms, display, Mercado Pago). Always compute prices with `getEffectivePriceCents()` in `src/lib/products/pricing.ts`, which defines the precedence between variant, offer and transfer prices. A null or zero price means "ask for the price", never free: check `isSellablePrice()`.
+
+The payment method decides the total. `src/lib/checkout-totals.ts` holds the only rule for transfer prices, coupons and available methods; the cart, the checkout page and `createOrder` all use it. `createOrder` recalculates everything and returns `{ ok: false, error }` when the total differs from what the customer saw. The method is saved in `orders.payment_method` (null in older orders), and Mercado Pago refuses orders priced for a transfer.
+
+Use `getStorePaymentMethods()` (`src/lib/store-payments.ts`) in the store: it leaves out the bank transfer when no alias or CBU is configured. Bank details are only shown to the buyer, on `/checkout/gracias?order=<id>`.
+
+Inside a Drizzle `select({...})`, `${products.id}` in a `sql` subquery is written as a bare `"id"` and can match the wrong table. Use `${products}."id"`, as in `src/lib/products/has-variants.ts`.
 
 ### Stock and order lifecycle
 
@@ -92,6 +98,12 @@ Creating and editing a product share one client form, `src/components/admin/prod
 - With variants, the product's own price, offer and transfer price are saved as null; each variant has its own.
 - Variants are matched by id and hidden (`is_visible = false`) when removed, never deleted. The stock of existing variants only changes from the inventory section.
 - Renaming a product keeps its slug.
+
+### Product list
+
+`/admin/productos` reads the whole catalog and applies the rules in `src/lib/products/listing.ts` (available stock, price range, views, search, sorting). `adjustProductPrices()` there drives both the bulk price preview and the server action.
+
+Only visible variants count: a product whose variants are all hidden is a simple product, and checkout, availability and inventory must agree on that. Stock and bulk actions return `{ success: false, error }` / `{ ok: false, error }` for problems the admin can fix, because Next.js hides thrown messages in production.
 
 ### Images
 

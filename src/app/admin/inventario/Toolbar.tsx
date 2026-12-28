@@ -49,7 +49,8 @@ export default function Toolbar({
           type="search"
           value={draftSearch}
           onChange={(event) => setDraftSearch(event.target.value)}
-          placeholder="Buscar producto"
+          placeholder="Buscar por nombre o SKU"
+          aria-label="Buscar por nombre o SKU"
           className="admin-inventory-search-input"
         />
         {draftSearch && (

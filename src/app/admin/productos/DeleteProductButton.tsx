@@ -18,8 +18,8 @@ export default function DeleteProductButton({ productId, onDeleting, onError }: 
     try {
       // Products with orders are kept, so past sales do not lose their items.
       const result = await bulkUpdateProducts([productId], { type: 'delete' });
-      if (result?.blockedIds.includes(productId)) {
-        onError('Este producto tiene pedidos y no se puede eliminar. Para dejar de venderlo, ponelo como Oculto.');
+      if (!result.ok || result.blockedIds.includes(productId)) {
+        onError(result.ok ? 'Este producto tiene pedidos y no se puede eliminar. Para dejar de venderlo, ponelo como Oculto.' : result.error);
         setLoading(false);
         return;
       }
