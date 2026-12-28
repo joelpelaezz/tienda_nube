@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
     }
 
     const result = await updateVariantStock(variantId, newStock);
-    return NextResponse.json(result);
+    return NextResponse.json(result, { status: result.success ? 200 : 409 });
   } catch (error) {
     console.error('[POST /api/inventory/stock]', error);
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Error al actualizar stock' }, { status: 500 });

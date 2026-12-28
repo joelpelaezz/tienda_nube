@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { products, productVariants } from '@/drizzle/schema';
 
@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
         ? db.select({ id: products.id, stock: products.stock, reservedStock: products.reservedStock, productType: products.productType, isVisible: products.isVisible }).from(products).where(inArray(products.id, productIds))
         : Promise.resolve([]),
       productIds.length
-        ? db.selectDistinct({ productId: productVariants.productId }).from(productVariants).where(inArray(productVariants.productId, productIds))
+        ? db.selectDistinct({ productId: productVariants.productId }).from(productVariants).where(and(inArray(productVariants.productId, productIds), eq(productVariants.isVisible, true)))
         : Promise.resolve([]),
       variantIds.length
         ? db.select({

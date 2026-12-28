@@ -2,14 +2,38 @@
 
 import { db } from '@/lib/db';
 import { productImages, products, productVariants, productVariantOptions, productStockMovements, stockMovements, variantOptions } from '@/drizzle/schema';
-import { and, asc, desc, eq, ilike, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/lib/auth';
+import { LOW_STOCK_THRESHOLD } from '@/lib/products/listing';
 import type { InventoryProduct, InventoryVariant, InventoryResult, InventoryStatusFilter } from './types';
 
 const DEFAULT_PAGE = 1;
 const PER_PAGE = 20;
-const LOW_STOCK_THRESHOLD = 5;
+
+/** A problem the admin can fix. Next.js hides thrown messages in production, so it is returned instead. */
+class StockError extends Error {}
+
+async function reportStockError<T>(run: () => Promise<T>): Promise<T | { success: false; error: string }> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof StockError) return { success: false, error: error.message };
+    throw error;
+  }
+}
+
+function checkNewStock(newStock: number, current: { stock: number | null; reservedStock: number | null }, expectedStock?: number) {
+  const stock = current.stock ?? 0;
+  const reserved = current.reservedStock ?? 0;
+  if (expectedStock !== undefined && expectedStock !== stock) {
+    throw new StockError(`El stock cambió mientras editabas: ahora hay ${stock}. Cerrá esta ventana y volvé a intentarlo.`);
+  }
+  if (newStock < reserved) {
+    throw new StockError(`Hay ${reserved} unidades reservadas por pedidos pendientes: el stock no puede ser menor.`);
+  }
+  return newStock - stock;
+}
 
 function normalizePage(page?: number) {
   if (!page || Number.isNaN(page) || page < 1) return DEFAULT_PAGE;
@@ -25,10 +49,10 @@ function statusCondition(status: InventoryStatusFilter) {
     return sql`coalesce(${products.productType}, 'physical') <> 'digital' and (
       exists (
         select 1 from product_variants pv
-        where pv.product_id = ${products.id}
+        where pv.product_id = ${products.id} and pv.is_visible
           and (coalesce(pv.stock, 0) - coalesce(pv.reserved_stock, 0)) between 1 and ${LOW_STOCK_THRESHOLD}
       ) or (
-        not exists (select 1 from product_variants pv where pv.product_id = ${products.id})
+        not exists (select 1 from product_variants pv where pv.product_id = ${products.id} and pv.is_visible)
         and (coalesce(${products.stock}, 0) - coalesce(${products.reservedStock}, 0)) between 1 and ${LOW_STOCK_THRESHOLD}
       )
     )`;
@@ -38,10 +62,10 @@ function statusCondition(status: InventoryStatusFilter) {
     return sql`coalesce(${products.productType}, 'physical') <> 'digital' and (
       exists (
         select 1 from product_variants pv
-        where pv.product_id = ${products.id}
+        where pv.product_id = ${products.id} and pv.is_visible
           and (coalesce(pv.stock, 0) - coalesce(pv.reserved_stock, 0)) <= 0
       ) or (
-        not exists (select 1 from product_variants pv where pv.product_id = ${products.id})
+        not exists (select 1 from product_variants pv where pv.product_id = ${products.id} and pv.is_visible)
         and (coalesce(${products.stock}, 0) - coalesce(${products.reservedStock}, 0)) <= 0
       )
     )`;
@@ -56,7 +80,12 @@ function buildWhere(search?: string, status?: string) {
   const normalizedStatus = normalizeStatus(status);
 
   if (cleanSearch) {
-    conditions.push(ilike(products.name, `%${cleanSearch}%`));
+    const term = `%${cleanSearch}%`;
+    conditions.push(or(
+      ilike(products.name, term),
+      ilike(products.sku, term),
+      sql`exists (select 1 from product_variants pv where pv.product_id = ${products.id} and pv.is_visible and pv.sku ilike ${term})`,
+    ));
   }
 
   const stockCondition = statusCondition(normalizedStatus);
@@ -157,6 +186,7 @@ async function getVariantRows(productIds: number[]) {
     .innerJoin(products, eq(productVariants.productId, products.id))
     .where(and(
       inArray(productVariants.productId, productIds),
+      eq(productVariants.isVisible, true),
       sql`coalesce(${products.productType}, 'physical') <> 'digital'`,
     ))
     .orderBy(asc(productVariants.id));
@@ -212,7 +242,7 @@ async function getStats() {
     })
     .from(productVariants)
     .innerJoin(products, eq(productVariants.productId, products.id))
-    .where(sql`coalesce(${products.productType}, 'physical') <> 'digital'`),
+    .where(and(eq(productVariants.isVisible, true), sql`coalesce(${products.productType}, 'physical') <> 'digital'`)),
     db
       .select({
         totalStock: sql<number>`coalesce(sum(coalesce(${products.stock}, 0)), 0)::int`,
@@ -223,7 +253,7 @@ async function getStats() {
       .from(products)
       .where(and(
         sql`coalesce(${products.productType}, 'physical') <> 'digital'`,
-        sql`not exists (select 1 from product_variants pv where pv.product_id = ${products.id})`,
+        sql`not exists (select 1 from product_variants pv where pv.product_id = ${products.id} and pv.is_visible)`,
       )),
   ]);
 
@@ -274,14 +304,19 @@ export async function getInventoryProducts(options: {
   };
 }
 
-export async function updateVariantStock(variantId: number, newStock: number, _userId?: number) {
+/** `expectedStock` is the amount the admin saw: it prevents overwriting a sale made meanwhile. */
+export async function updateVariantStock(variantId: number, newStock: number, expectedStock?: number) {
   const admin = await requireAdmin();
+  return reportStockError(() => saveVariantStock(admin.userId, variantId, newStock, expectedStock));
+}
+
+async function saveVariantStock(userId: unknown, variantId: number, newStock: number, expectedStock?: number) {
   if (!Number.isInteger(variantId) || variantId <= 0) {
-    throw new Error('Variante inválida');
+    throw new StockError('Variante inválida');
   }
 
   if (!Number.isInteger(newStock) || newStock < 0) {
-    throw new Error('El stock debe ser un número entero mayor o igual a 0');
+    throw new StockError('El stock debe ser un número entero mayor o igual a 0');
   }
 
   const [movement] = await db.transaction(async (tx) => {
@@ -294,24 +329,16 @@ export async function updateVariantStock(variantId: number, newStock: number, _u
       .for('update')
       .limit(1);
 
-    if (!variant) throw new Error('Variante no encontrada');
+    if (!variant) throw new StockError('Variante no encontrada');
 
     const [product] = await tx
       .select({ productType: products.productType })
       .from(products)
       .where(eq(products.id, variant.productId))
       .limit(1);
-    if (!product || product.productType === 'digital') throw new Error('Variante no encontrada');
+    if (!product || product.productType === 'digital') throw new StockError('Variante no encontrada');
 
-    const reserved = variant.reservedStock ?? 0;
-    if (newStock < reserved) {
-      throw new Error(
-        `No se puede dejar el stock en ${newStock}: hay ${reserved} unidades reservadas por órdenes pending. Liberá esas órdenes primero o usá un valor >= ${reserved}.`
-      );
-    }
-
-    const currentStock = variant.stock ?? 0;
-    const quantity = newStock - currentStock;
+    const quantity = checkNewStock(newStock, variant, expectedStock);
     if (quantity === 0) return [];
 
     await tx.update(productVariants).set({ stock: newStock }).where(eq(productVariants.id, variantId));
@@ -320,11 +347,11 @@ export async function updateVariantStock(variantId: number, newStock: number, _u
       movementType: 'ajuste',
       quantity,
       stockAfter: newStock,
-      createdBy: Number.isSafeInteger(Number(admin.userId)) && Number(admin.userId) > 0 ? Number(admin.userId) : null,
+      createdBy: Number.isSafeInteger(Number(userId)) && Number(userId) > 0 ? Number(userId) : null,
     }).returning();
   });
 
-  if (!movement) return { success: true, movement: null, unchanged: true };
+  if (!movement) return { success: true as const, movement: null, unchanged: true };
 
   revalidatePath('/admin/inventario');
   revalidatePath('/admin/productos');
@@ -333,7 +360,7 @@ export async function updateVariantStock(variantId: number, newStock: number, _u
   revalidatePath('/productos/[slug]', 'page');
 
   return {
-    success: true,
+    success: true as const,
     movement: movement
       ? {
           ...movement,
@@ -344,11 +371,15 @@ export async function updateVariantStock(variantId: number, newStock: number, _u
   };
 }
 
-export async function updateProductStock(productId: number, newStock: number, _userId?: number) {
+export async function updateProductStock(productId: number, newStock: number, expectedStock?: number) {
   const admin = await requireAdmin();
-  if (!Number.isInteger(productId) || productId <= 0) throw new Error('Producto inválido');
+  return reportStockError(() => saveProductStock(admin.userId, productId, newStock, expectedStock));
+}
+
+async function saveProductStock(userId: unknown, productId: number, newStock: number, expectedStock?: number) {
+  if (!Number.isInteger(productId) || productId <= 0) throw new StockError('Producto inválido');
   if (!Number.isInteger(newStock) || newStock < 0) {
-    throw new Error('El stock debe ser un número entero mayor o igual a 0');
+    throw new StockError('El stock debe ser un número entero mayor o igual a 0');
   }
 
   const [movement] = await db.transaction(async (tx) => {
@@ -358,18 +389,12 @@ export async function updateProductStock(productId: number, newStock: number, _u
       .where(eq(products.id, productId))
       .for('update')
       .limit(1);
-    if (!product || product.productType === 'digital') throw new Error('Producto físico no encontrado');
+    if (!product || product.productType === 'digital') throw new StockError('Producto físico no encontrado');
 
-    const [variant] = await tx.select({ id: productVariants.id }).from(productVariants).where(eq(productVariants.productId, productId)).limit(1);
-    if (variant) throw new Error('Este producto controla stock por variante');
+    const [variant] = await tx.select({ id: productVariants.id }).from(productVariants).where(and(eq(productVariants.productId, productId), eq(productVariants.isVisible, true))).limit(1);
+    if (variant) throw new StockError('Este producto controla stock por variante');
 
-    const reserved = product.reservedStock ?? 0;
-    if (newStock < reserved) {
-      throw new Error(`No se puede dejar el stock en ${newStock}: hay ${reserved} unidades reservadas.`);
-    }
-
-    const currentStock = product.stock ?? 0;
-    const quantity = newStock - currentStock;
+    const quantity = checkNewStock(newStock, product, expectedStock);
     if (quantity === 0) return [];
 
     await tx.update(products).set({ stock: newStock }).where(eq(products.id, productId));
@@ -378,11 +403,11 @@ export async function updateProductStock(productId: number, newStock: number, _u
       movementType: 'ajuste',
       quantity,
       stockAfter: newStock,
-      createdBy: Number.isSafeInteger(Number(admin.userId)) && Number(admin.userId) > 0 ? Number(admin.userId) : null,
+      createdBy: Number.isSafeInteger(Number(userId)) && Number(userId) > 0 ? Number(userId) : null,
     }).returning();
   });
 
-  if (!movement) return { success: true, movement: null, unchanged: true };
+  if (!movement) return { success: true as const, movement: null, unchanged: true };
 
   revalidatePath('/admin/inventario');
   revalidatePath('/admin/productos');
@@ -391,7 +416,7 @@ export async function updateProductStock(productId: number, newStock: number, _u
   revalidatePath('/productos');
   revalidatePath('/productos/[slug]', 'page');
   return {
-    success: true,
+    success: true as const,
     movement: movement ? { ...movement, createdAt: movement.createdAt?.toISOString() ?? null } : null,
     unchanged: false,
   };

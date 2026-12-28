@@ -6,6 +6,7 @@ import { eq, inArray, and, like } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { isUploadedImageUrl, validateImageUrl } from '@/lib/image-validation';
 import { getDiscountPercent } from '@/lib/products/pricing';
+import { adjustProductPrices, type PriceAdjustment } from '@/lib/products/listing';
 import { type FormErrors, type ProductInput, type ProductSource, validateProductInput } from '@/lib/products/product-form';
 import { loadProductForm } from '@/lib/products/product-form-data';
 import { slugify } from '@/lib/slug';
@@ -217,103 +218,133 @@ export type BulkProductAction =
   | { type: 'visibility'; isVisible: boolean }
   | { type: 'category'; mode: 'add' | 'replace' | 'remove'; categoryId: number }
   | { type: 'badge'; badge: string | null }
-  | { type: 'price'; target: 'regular' | 'offer' | 'both'; mode: 'percent' | 'fixed'; value: number; direction: 'increase' | 'decrease' }
+  | { type: 'price'; adjustment: PriceAdjustment }
   | { type: 'delete' };
 
-export async function bulkUpdateProducts(productIds: number[], action: BulkProductAction) {
+export type BulkUpdateResult =
+  | { ok: true; deletedIds: number[]; blockedIds: number[] }
+  | { ok: false; error: string };
+
+/** A problem the admin can fix: rolls back everything and is returned, not thrown. */
+class BulkError extends Error {}
+
+export async function bulkUpdateProducts(productIds: number[], action: BulkProductAction): Promise<BulkUpdateResult> {
   // C4-TRACE: Bulk product mutations are admin-only and validated before applying.
   await requireAdmin();
 
   const ids = Array.from(new Set(productIds.filter((id) => Number.isInteger(id) && id > 0)));
-  if (ids.length === 0 || ids.length > 100) throw new Error('Seleccioná entre 1 y 100 productos.');
-  let deletionResult: { deletedIds: number[]; blockedIds: number[] } | undefined;
+  if (ids.length === 0 || ids.length > 100) return { ok: false, error: 'Seleccioná entre 1 y 100 productos.' };
+  let deletionResult: { deletedIds: number[]; blockedIds: number[] } = { deletedIds: [], blockedIds: [] };
 
-  await db.transaction(async (tx) => {
-    if (action.type === 'delete') {
-      const selectedVariants = await tx
-        .select({ id: productVariants.id, productId: productVariants.productId })
-        .from(productVariants)
-        .where(inArray(productVariants.productId, ids));
-      const variantIds = selectedVariants.map((variant) => variant.id);
-      const variantProductIds = new Map(selectedVariants.map((variant) => [variant.id, variant.productId]));
-      const usedProductIds = new Set<number>();
+  try {
+    await db.transaction(async (tx) => {
+      if (action.type === 'delete') {
+        const selectedVariants = await tx
+          .select({ id: productVariants.id, productId: productVariants.productId })
+          .from(productVariants)
+          .where(inArray(productVariants.productId, ids));
+        const variantIds = selectedVariants.map((variant) => variant.id);
+        const variantProductIds = new Map(selectedVariants.map((variant) => [variant.id, variant.productId]));
+        const usedProductIds = new Set<number>();
 
-      const directOrderItems = await tx
-        .select({ productId: orderItems.productId })
-        .from(orderItems)
-        .where(inArray(orderItems.productId, ids));
-      directOrderItems.forEach((item) => {
-        if (item.productId != null) usedProductIds.add(item.productId);
-      });
-
-      if (variantIds.length > 0) {
-        const variantOrderItems = await tx
-          .select({ variantId: orderItems.variantId })
+        const directOrderItems = await tx
+          .select({ productId: orderItems.productId })
           .from(orderItems)
-          .where(inArray(orderItems.variantId, variantIds));
-        variantOrderItems.forEach((item) => {
-          const productId = item.variantId == null ? undefined : variantProductIds.get(item.variantId);
-          if (productId != null) usedProductIds.add(productId);
+          .where(inArray(orderItems.productId, ids));
+        directOrderItems.forEach((item) => {
+          if (item.productId != null) usedProductIds.add(item.productId);
         });
-      }
 
-      const deletableIds = ids.filter((id) => !usedProductIds.has(id));
-      deletionResult = { deletedIds: deletableIds, blockedIds: ids.filter((id) => usedProductIds.has(id)) };
-      if (deletableIds.length > 0) {
-        const deletableVariants = selectedVariants.filter((variant) => deletableIds.includes(variant.productId));
-        const deletableVariantIds = deletableVariants.map((variant) => variant.id);
-        if (deletableVariantIds.length > 0) {
-          await tx.delete(productVariantOptions).where(inArray(productVariantOptions.productVariantId, deletableVariantIds));
-          await tx.delete(productVariants).where(inArray(productVariants.id, deletableVariantIds));
+        if (variantIds.length > 0) {
+          const variantOrderItems = await tx
+            .select({ variantId: orderItems.variantId })
+            .from(orderItems)
+            .where(inArray(orderItems.variantId, variantIds));
+          variantOrderItems.forEach((item) => {
+            const productId = item.variantId == null ? undefined : variantProductIds.get(item.variantId);
+            if (productId != null) usedProductIds.add(productId);
+          });
         }
-        await tx.delete(productImages).where(inArray(productImages.productId, deletableIds));
-        await tx.delete(productCategories).where(inArray(productCategories.productId, deletableIds));
-        await tx.delete(products).where(inArray(products.id, deletableIds));
-      }
-      return;
-    }
 
-    if (action.type === 'visibility') {
-      await tx.update(products).set({ isVisible: action.isVisible }).where(inArray(products.id, ids));
-      return;
-    }
-
-    if (action.type === 'badge') {
-      await tx.update(products).set({ badge: action.badge?.trim() || null }).where(inArray(products.id, ids));
-      return;
-    }
-
-    if (action.type === 'category') {
-      if (!Number.isInteger(action.categoryId) || action.categoryId <= 0) throw new Error('Categoría inválida.');
-      if (action.mode === 'replace') {
-        await tx.delete(productCategories).where(inArray(productCategories.productId, ids));
-      }
-      if (action.mode === 'remove') {
-        await tx.delete(productCategories).where(and(
-          inArray(productCategories.productId, ids),
-          eq(productCategories.categoryId, action.categoryId),
-        ));
+        const deletableIds = ids.filter((id) => !usedProductIds.has(id));
+        deletionResult = { deletedIds: deletableIds, blockedIds: ids.filter((id) => usedProductIds.has(id)) };
+        if (deletableIds.length > 0) {
+          const deletableVariants = selectedVariants.filter((variant) => deletableIds.includes(variant.productId));
+          const deletableVariantIds = deletableVariants.map((variant) => variant.id);
+          if (deletableVariantIds.length > 0) {
+            await tx.delete(productVariantOptions).where(inArray(productVariantOptions.productVariantId, deletableVariantIds));
+            await tx.delete(productVariants).where(inArray(productVariants.id, deletableVariantIds));
+          }
+          await tx.delete(productImages).where(inArray(productImages.productId, deletableIds));
+          await tx.delete(productCategories).where(inArray(productCategories.productId, deletableIds));
+          await tx.delete(products).where(inArray(products.id, deletableIds));
+        }
         return;
       }
-      await tx.insert(productCategories).values(ids.map((productId) => ({ productId, categoryId: action.categoryId }))).onConflictDoNothing();
-      return;
-    }
 
-    if (!Number.isFinite(action.value) || action.value < 0) throw new Error('El ajuste de precio debe ser un número positivo.');
-    const selectedProducts = await tx.select({ id: products.id, price: products.price, priceOffer: products.priceOffer }).from(products).where(inArray(products.id, ids));
-    for (const product of selectedProducts) {
-      const adjust = (current: number | null) => {
-        if (current == null) return null;
-        const delta = action.mode === 'percent' ? Math.round(current * action.value / 100) : Math.round(action.value * 100);
-        return Math.max(0, action.direction === 'increase' ? current + delta : current - delta);
-      };
-      const price = action.target === 'offer' ? product.price : adjust(product.price);
-      const priceOffer = action.target === 'regular' ? product.priceOffer : adjust(product.priceOffer);
-      if (priceOffer != null && price != null && priceOffer >= price) throw new Error(`El ajuste deja una oferta inválida en el producto ${product.id}.`);
-      await tx.update(products).set({ price, priceOffer }).where(eq(products.id, product.id));
-    }
-  });
+      if (action.type === 'visibility') {
+        await tx.update(products).set({ isVisible: action.isVisible }).where(inArray(products.id, ids));
+        return;
+      }
+
+      if (action.type === 'badge') {
+        await tx.update(products).set({ badge: action.badge?.trim() || null }).where(inArray(products.id, ids));
+        return;
+      }
+
+      if (action.type === 'category') {
+        if (!Number.isInteger(action.categoryId) || action.categoryId <= 0) throw new BulkError('Elegí una categoría.');
+        if (action.mode === 'replace') {
+          await tx.delete(productCategories).where(inArray(productCategories.productId, ids));
+        }
+        if (action.mode === 'remove') {
+          await tx.delete(productCategories).where(and(
+            inArray(productCategories.productId, ids),
+            eq(productCategories.categoryId, action.categoryId),
+          ));
+          return;
+        }
+        await tx.insert(productCategories).values(ids.map((productId) => ({ productId, categoryId: action.categoryId }))).onConflictDoNothing();
+        return;
+      }
+
+      await adjustPrices(tx, ids, action.adjustment);
+    });
+  } catch (error) {
+    if (error instanceof BulkError) return { ok: false, error: error.message };
+    console.error('Error updating products:', error);
+    return { ok: false, error: 'No pudimos aplicar el cambio y no se modificó ningún producto. Probá de nuevo.' };
+  }
 
   revalidatePath('/admin/productos');
-  return deletionResult;
+  revalidatePath('/admin/inventario');
+  revalidatePath('/');
+  revalidatePath('/productos');
+  revalidatePath('/productos/[slug]', 'page');
+  return { ok: true, ...deletionResult };
+}
+
+async function adjustPrices(tx: Transaction, ids: number[], adjustment: PriceAdjustment) {
+  if (!Number.isFinite(adjustment.value) || adjustment.value <= 0) throw new BulkError('Escribí un valor mayor que cero.');
+  if (!Number.isInteger(adjustment.rounding) || adjustment.rounding < 1) throw new BulkError('Elegí un redondeo válido.');
+
+  // C4-TRACE: lock before reading, so two adjustments at once cannot lose one of them.
+  const productRows = await tx.select({ id: products.id, name: products.name, price: products.price, priceOffer: products.priceOffer, priceTransfer: products.priceTransfer })
+    .from(products).where(inArray(products.id, ids)).orderBy(products.id).for('update');
+  const variantRows = await tx.select({ id: productVariants.id, productId: productVariants.productId, name: productVariants.name, price: productVariants.price, priceOffer: productVariants.priceOffer })
+    .from(productVariants).where(and(inArray(productVariants.productId, ids), eq(productVariants.isVisible, true))).orderBy(productVariants.id).for('update');
+
+  for (const row of productRows) {
+    const variants = variantRows.filter((variant) => variant.productId === row.id);
+    const result = adjustProductPrices({ ...row, variants }, adjustment);
+    if (!result.ok) throw new BulkError(`${result.error} No se cambió ningún precio.`);
+    if (!result.changed) continue;
+    const { price, priceOffer, priceTransfer } = result.product;
+    await tx.update(products)
+      .set({ price, priceOffer, priceTransfer, discount: getDiscountPercent(price, priceOffer)?.toString() ?? null })
+      .where(eq(products.id, row.id));
+    for (const variant of result.product.variants) {
+      await tx.update(productVariants).set({ price: variant.price, priceOffer: variant.priceOffer }).where(eq(productVariants.id, variant.id));
+    }
+  }
 }
