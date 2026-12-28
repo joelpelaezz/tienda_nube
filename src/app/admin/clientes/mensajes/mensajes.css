@@ -1,0 +1,81 @@
+/* Inbox: the list stays beside the open message on wide screens and gives way to it on phones. */
+.admin-inbox {
+  display: grid;
+  grid-template-columns: minmax(280px, 380px) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--nimbus-space-4);
+}
+
+.admin-inbox-list,
+.admin-inbox-message,
+.admin-inbox-placeholder {
+  border: 1px solid var(--nimbus-neutral-surface-disabled);
+  border-radius: var(--nimbus-radius-md);
+  background: var(--nimbus-neutral-background);
+}
+
+.admin-inbox-list { overflow: hidden; }
+.admin-inbox-list ul { margin: 0; padding: 0; list-style: none; }
+.admin-inbox-list li + li { border-top: 1px solid var(--nimbus-neutral-surface-disabled); }
+
+.admin-inbox-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--nimbus-space-3);
+  padding: var(--nimbus-space-3) var(--nimbus-space-4);
+}
+
+.admin-inbox-item:hover { background: var(--nimbus-neutral-surface); }
+.admin-inbox-item[aria-current] { background: var(--nimbus-primary-surface); }
+.admin-inbox-item time { color: var(--nimbus-neutral-text-low); font-size: var(--nimbus-fs-caption); line-height: 20px; }
+.admin-inbox-item .admin-badge { justify-self: end; align-self: center; }
+
+.admin-inbox-item-name,
+.admin-inbox-item-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-inbox-item-text { color: var(--nimbus-neutral-text-low); }
+.admin-inbox-item.is-new .admin-inbox-item-name { font-weight: var(--nimbus-fw-bold); }
+.admin-inbox-item.is-new .admin-inbox-item-text { color: var(--nimbus-neutral-text-high); }
+
+.admin-inbox-message { padding: var(--nimbus-space-6); }
+.admin-inbox-message header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--nimbus-space-3); }
+.admin-inbox-message h2 { margin: 0; font-size: var(--nimbus-fs-h4); overflow-wrap: anywhere; }
+
+.admin-inbox-contact {
+  display: grid;
+  gap: var(--nimbus-space-1);
+  margin: var(--nimbus-space-4) 0;
+  padding-bottom: var(--nimbus-space-4);
+  border-bottom: 1px solid var(--nimbus-neutral-surface-disabled);
+}
+
+.admin-inbox-contact > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); }
+.admin-inbox-contact dt { color: var(--nimbus-neutral-text-low); }
+.admin-inbox-contact dd { margin: 0; overflow-wrap: anywhere; }
+
+.admin-inbox-body {
+  max-width: 68ch;
+  margin: 0 0 var(--nimbus-space-6);
+  font-size: var(--nimbus-fs-body-highlight);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.admin-message-buttons { display: flex; flex-wrap: wrap; gap: var(--nimbus-space-2); }
+.admin-message-actions p { margin: var(--nimbus-space-3) 0 0; }
+.admin-inbox-placeholder { padding: 72px var(--nimbus-space-6); color: var(--nimbus-neutral-text-low); text-align: center; }
+.admin-inbox-back { display: none; }
+
+@media (max-width: 900px) {
+  .admin-inbox { grid-template-columns: minmax(0, 1fr); }
+  .admin-inbox-placeholder,
+  .admin-inbox.has-open .admin-inbox-list { display: none; }
+  .admin-inbox-message { padding: var(--nimbus-space-4); }
+  .admin-inbox-back { display: inline-block; padding: var(--nimbus-space-2) 0 var(--nimbus-space-4); color: var(--nimbus-primary); }
+  .admin-message-buttons .admin-btn { flex: 1 1 100%; justify-content: center; min-height: 44px; }
+}

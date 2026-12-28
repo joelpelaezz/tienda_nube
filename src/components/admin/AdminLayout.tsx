@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -8,6 +8,9 @@ import LogoutButton from '@/components/LogoutButton';
 import { ADMIN_NAV_GROUPS, findActiveNavItem, type AdminNavBadge } from '@/lib/admin/navigation';
 import AdminSearch from './AdminSearch';
 import NavIcon from './NavIcon';
+import NotificationBell from './NotificationBell';
+import { useAdminActivity } from './use-admin-activity';
+import { usePopover } from './use-popover';
 
 const COLLAPSED_KEY = 'admin-sidebar-collapsed';
 const COLLAPSED_EVENT = 'admin-sidebar-change';
@@ -35,7 +38,8 @@ const BADGE_LABELS: Record<AdminNavBadge, string> = {
   messages: 'mensajes nuevos',
 };
 
-function Sidebar({ collapsed, mobileOpen, onToggle, onNavigate }: {
+function Sidebar({ badges, collapsed, mobileOpen, onToggle, onNavigate }: {
+  badges: Partial<Record<AdminNavBadge, number>>;
   collapsed: boolean;
   mobileOpen: boolean;
   onToggle: () => void;
@@ -43,17 +47,6 @@ function Sidebar({ collapsed, mobileOpen, onToggle, onNavigate }: {
 }) {
   const pathname = usePathname();
   const activeHref = findActiveNavItem(pathname)?.href;
-  const [badges, setBadges] = useState<Partial<Record<AdminNavBadge, number>>>({});
-
-  // Refresh on navigation so the counters follow the work done on each page.
-  useEffect(() => {
-    let current = true;
-    fetch('/api/admin/navigation-stats')
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => { if (current && data) setBadges(data); })
-      .catch(() => undefined);
-    return () => { current = false; };
-  }, [pathname]);
 
   return (
     <aside className={`admin-sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
@@ -99,26 +92,12 @@ function Sidebar({ collapsed, mobileOpen, onToggle, onNavigate }: {
 
 function UserMenu() {
   const { data: session } = useSession();
-  const [open, setOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const { open, setOpen, ref } = usePopover<HTMLDivElement>();
   const name = session?.user?.name || session?.user?.email || 'Mi cuenta';
   const initials = name.split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase();
 
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: MouseEvent | KeyboardEvent) => {
-      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !menuRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', close);
-    return () => {
-      document.removeEventListener('mousedown', close);
-      document.removeEventListener('keydown', close);
-    };
-  }, [open]);
-
   return (
-    <div className="admin-user-menu" ref={menuRef}>
+    <div className="admin-user-menu" ref={ref}>
       <button type="button" className="admin-topbar-avatar" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Cuenta de ${name}`}>
         {initials}
       </button>
@@ -137,6 +116,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const pathname = usePathname();
   const { collapsed, toggle } = useCollapsedSidebar();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { notifications, ...badges } = useAdminActivity();
 
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
@@ -152,7 +132,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       {mobileOpen && <div className="admin-mobile-overlay" onClick={() => setMobileOpen(false)} aria-hidden="true" />}
 
       <div className="admin-layout">
-        <Sidebar collapsed={collapsed} mobileOpen={mobileOpen} onToggle={toggle} onNavigate={() => setMobileOpen(false)} />
+        <Sidebar badges={badges} collapsed={collapsed} mobileOpen={mobileOpen} onToggle={toggle} onNavigate={() => setMobileOpen(false)} />
 
         <div className={`admin-main-wrapper ${collapsed ? 'sidebar-collapsed' : ''}`}>
           <header className="admin-topbar">
@@ -171,6 +151,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               <NavIcon name="external" size={16} />
               <span>Ver tienda</span>
             </a>
+            <NotificationBell items={notifications} />
             <UserMenu />
           </header>
           <main className="admin-content" id="admin-content">{children}</main>

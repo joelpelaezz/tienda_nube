@@ -1,4 +1,5 @@
 import { getNewsletterSubscribers, updateNewsletterSubscriberStatus } from './actions';
+import { formatDateTime } from '@/lib/utils/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,10 +19,10 @@ export default async function SuscripcionesPage() {
           <h1 className="admin-page-title">Suscripciones</h1>
           <p className="admin-page-subtitle">Personas suscriptas al newsletter desde la tienda.</p>
         </div>
-        <span className="admin-tag">{activeCount} activos</span>
+        <span className="admin-tag">{activeCount} {activeCount === 1 ? 'activo' : 'activos'}</span>
       </div>
 
-       <div className="admin-table-container admin-mobile-cards admin-mobile-cards--subscriptions">
+      <div className="admin-table-container admin-mobile-cards admin-mobile-cards--subscriptions">
         {subscribers.length === 0 ? (
           <div className="admin-empty-state">
             <div className="admin-empty-state-title">No hay suscriptores</div>
@@ -35,12 +36,12 @@ export default async function SuscripcionesPage() {
             <tbody>
               {subscribers.map((subscriber) => (
                 <tr key={subscriber.id}>
-                  <td>{subscriber.createdAt ? new Date(subscriber.createdAt).toLocaleString('es-AR') : '—'}</td>
+                  <td>{formatDateTime(subscriber.createdAt)}</td>
                   <td>
                     <strong>{subscriber.name || 'Sin nombre'}</strong><br />
                     <a href={`mailto:${subscriber.email}`}>{subscriber.email}</a>
                   </td>
-                  <td>{subscriber.source}</td>
+                  <td>{subscriber.source === 'homepage' ? 'Página de inicio' : subscriber.source}</td>
                   <td><span className="admin-tag">{STATUS_LABELS[subscriber.status as keyof typeof STATUS_LABELS] || subscriber.status}</span></td>
                   <td>
                     <form action={updateNewsletterSubscriberStatus}>

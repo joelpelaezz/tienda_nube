@@ -14,7 +14,12 @@ export type AdminNavItem = {
 
 // Only finished sections belong here: every entry must lead to a working page.
 export const ADMIN_NAV_GROUPS: { title?: string; items: AdminNavItem[] }[] = [
-  { items: [{ label: 'Inicio', href: '/admin/dashboard', icon: 'home', keywords: 'resumen panel métricas' }] },
+  {
+    items: [
+      { label: 'Inicio', href: '/admin/dashboard', icon: 'home', keywords: 'resumen panel métricas' },
+      { label: 'Notificaciones', href: '/admin/notificaciones', icon: 'bell', keywords: 'avisos alertas pendientes' },
+    ],
+  },
   {
     title: 'Vender',
     items: [
@@ -37,7 +42,7 @@ export const ADMIN_NAV_GROUPS: { title?: string; items: AdminNavItem[] }[] = [
     title: 'Tienda',
     items: [
       { label: 'Medios de envío', href: '/admin/envios', icon: 'truck', keywords: 'correo código postal costos' },
-      { label: 'Suscriptores', href: '/admin/suscripciones', icon: 'bell', keywords: 'newsletter suscripciones' },
+      { label: 'Suscriptores', href: '/admin/suscripciones', icon: 'send', keywords: 'newsletter suscripciones' },
       { label: 'Comunicaciones', href: '/admin/comunicaciones', icon: 'message', keywords: 'whatsapp eventos' },
       { label: 'Configuración', href: '/admin/configuracion', icon: 'settings', keywords: 'ajustes opciones' },
     ],

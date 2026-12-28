@@ -7,7 +7,7 @@ vi.mock('@/auth', () => ({ auth: vi.fn() }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('@/lib/db', () => {
   const query: Record<string, unknown> = {};
-  for (const method of ['from', 'where', 'orderBy', 'innerJoin', 'limit', 'offset', 'values', 'set', 'onConflictDoNothing', 'onConflictDoUpdate']) {
+  for (const method of ['from', 'where', 'orderBy', 'innerJoin', 'leftJoin', 'groupBy', 'returning', 'limit', 'offset', 'values', 'set', 'onConflictDoNothing', 'onConflictDoUpdate']) {
     query[method] = vi.fn(() => query);
   }
   query.then = (resolve: (rows: unknown[]) => unknown) => Promise.resolve([]).then(resolve);
@@ -24,7 +24,8 @@ import { POST as availability } from '@/app/api/inventory/availability/route';
 import { GET as navigation } from '@/app/api/admin/navigation-stats/route';
 import { getInventoryProducts } from '@/app/admin/inventario/actions';
 import { createShippingMethod, getShippingConfiguration, saveShippingRule, updateShippingMethod } from '@/app/admin/envios/actions';
-import { getContactMessages, updateContactMessageStatus } from '@/app/admin/clientes/mensajes/actions';
+import { getMessage, getMessages, markMessageRead, updateMessageStatus } from '@/app/admin/clientes/mensajes/actions';
+import { saveCustomer } from '@/app/admin/clientes/actions';
 import { getNewsletterSubscribers, updateNewsletterSubscriberStatus } from '@/app/admin/suscripciones/actions';
 import { bulkUpdateProducts, saveProduct } from '@/app/admin/productos/actions';
 import { createFormState, toProductInput } from '@/lib/products/product-form';
@@ -54,8 +55,11 @@ const actions = [
   ['shipping create', () => createShippingMethod(form())],
   ['shipping update', () => updateShippingMethod(form())],
   ['shipping rule', () => saveShippingRule(form())],
-  ['messages read', () => getContactMessages()],
-  ['message update', () => updateContactMessageStatus(form())],
+  ['messages read', () => getMessages({ filter: 'todos', search: '', page: 1 })],
+  ['message detail', () => getMessage(1)],
+  ['message opened', () => markMessageRead(1)],
+  ['message update', () => updateMessageStatus(1, 'replied')],
+  ['customer update', () => saveCustomer(1, { firstName: 'Ana', lastName: 'Paz', email: 'ana@mail.com', phone: '', dni: '' })],
   ['subscriptions read', () => getNewsletterSubscribers()],
   ['subscription update', () => updateNewsletterSubscriberStatus(form())],
 ] as const;
