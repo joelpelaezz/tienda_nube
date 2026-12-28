@@ -49,8 +49,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             role: user.role ?? 'customer',
           } as User;
         } catch (error) {
+          // Returning null would report a database failure as wrong credentials.
           console.error('Auth error:', error);
-          return null;
+          throw error;
         }
       },
     }),

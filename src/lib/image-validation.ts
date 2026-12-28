@@ -74,3 +74,15 @@ export function validateImageUrl(url: string): { valid: boolean; reason?: string
 
   return { valid: true };
 }
+
+/** True for files stored by /api/upload. Must match the Blob pattern in next.config.js. */
+export function isUploadedImageUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:'
+      && parsed.hostname.endsWith('.public.blob.vercel-storage.com')
+      && parsed.pathname.startsWith('/tienda-nube/');
+  } catch {
+    return false;
+  }
+}

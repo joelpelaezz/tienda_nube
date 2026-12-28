@@ -4,7 +4,10 @@ import Image from 'next/image';
 import { db } from '@/lib/db';
 import { orders, orderPayments, orderItems, customers, productImages } from '@/drizzle/schema';
 import { eq, asc, inArray } from 'drizzle-orm';
+import { getStatusBadgeClass, getStatusLabel } from '@/lib/orders/status';
+import { formatPrice } from '@/lib/utils/format';
 import OrderStatusForm from './OrderStatusForm';
+import PrintButton from './PrintButton';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,42 +15,10 @@ interface OrderDetailPageProps {
   params: Promise<{ id: string }>;
 }
 
-function formatPrice(cents: number | null): string {
-  if (cents === null || cents === undefined) return '$0';
-  return '$' + cents.toLocaleString('es-AR');
-}
-
-function formatDate(date: Date | string | null): string {
-  if (!date) return '—';
-  const d = new Date(date);
-  return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
-}
-
 function formatDateTime(date: Date | string | null): string {
   if (!date) return '—';
   const d = new Date(date);
   return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-}
-
-function getStatusLabel(status: string): string {
-  switch (status) {
-    case 'pending': return 'Pendiente';
-    case 'confirmed': return 'Confirmado';
-    case 'packed': return 'Empaquetado';
-    case 'shipped': return 'Enviado';
-    case 'delivered': return 'Entregado';
-    case 'cancelled': return 'Cancelado';
-    default: return status;
-  }
-}
-
-function getStatusBadgeClass(status: string): string {
-  switch (status) {
-    case 'pending': return 'admin-detail-status-badge admin-detail-status-badge--pending';
-    case 'delivered': return 'admin-detail-status-badge admin-detail-status-badge--delivered';
-    case 'cancelled': return 'admin-detail-status-badge admin-detail-status-badge--cancelled';
-    default: return 'admin-detail-status-badge admin-detail-status-badge--default';
-  }
 }
 
 export default async function OrderDetailPage({ params }: OrderDetailPageProps) {
@@ -110,13 +81,7 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
           </span>
         </div>
         <div className="admin-edit-header-actions">
-          <button className="admin-btn admin-btn-secondary admin-btn-sm">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" />
-            </svg>
-            Imprimir
-          </button>
+          <PrintButton />
         </div>
       </div>
 
@@ -153,8 +118,14 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
             </div>
             <div className="admin-detail-row">
               <span className="admin-detail-row-label">Envío</span>
-              <span className="admin-detail-row-value admin-detail-row-value--muted">$0</span>
+              <span className="admin-detail-row-value">{order.shippingCost ? formatPrice(order.shippingCost) : 'Sin cargo'}</span>
             </div>
+            {!!order.discount && (
+              <div className="admin-detail-row">
+                <span className="admin-detail-row-label">Descuento{order.couponCode ? ` (${order.couponCode})` : ''}</span>
+                <span className="admin-detail-row-value">−{formatPrice(order.discount)}</span>
+              </div>
+            )}
             <div className="admin-detail-divider" />
             <div className="admin-detail-row">
               <span className="admin-detail-row-label" style={{ fontWeight: 'var(--nimbus-fw-bold)' }}>Total</span>
@@ -207,7 +178,7 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
             ))}
             <div className="admin-detail-row">
               <span className="admin-detail-row-label">Método</span>
-              <span className="admin-detail-row-value">Mercado Pago</span>
+              <span className="admin-detail-row-value">{order.mpPaymentId || payments.length > 0 ? 'Mercado Pago' : 'Sin pago online registrado'}</span>
             </div>
             <div className="admin-detail-row">
               <span className="admin-detail-row-label">Estado</span>

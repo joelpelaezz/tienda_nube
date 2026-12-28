@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Image from 'next/image';
 import { signIn } from 'next-auth/react';
+import { signInWithRetry } from '@/lib/sign-in';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import '@/app/auth.css';
@@ -20,20 +21,14 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      const result = await signIn('credentials', {
-        email,
-        password,
-        redirect: false,
-      });
+      const result = await signInWithRetry(signIn, { email, password });
 
-      if (result?.error) {
-        setError('Email o contraseña incorrectos');
+      if (!result.ok) {
+        setError(result.message);
       } else {
         router.push('/');
         router.refresh();
       }
-    } catch {
-      setError('Ocurrió un error. Intenta de nuevo.');
     } finally {
       setLoading(false);
     }

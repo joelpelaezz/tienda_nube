@@ -47,6 +47,8 @@ async function getProduct(slug: string): Promise<ProductDetailData[]> {
         productType: products.productType,
         discount: products.discount,
         badge: products.badge,
+        seoTitle: products.seoTitle,
+        seoDescription: products.seoDescription,
         hasFreeShipping: products.hasFreeShipping,
          imageUrl: productImages.url,
          imageAlt: productImages.alt,
@@ -173,12 +175,12 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
   const shareText = (shareSettings.socialShareText || 'Mirá este producto: {product}').replace('{product}', product.name);
   const shareImageUrl = toAbsoluteUrl(shareSettings.socialShareImageUrl || product.imageUrl || undefined, publicSiteUrl);
   return {
-    title: `${product.name} - Tendencia Shop`,
-    description: product.description || `Comprá ${product.name} en Tendencia Shop`,
+    title: product.seoTitle || `${product.name} - Tendencia Shop`,
+    description: product.seoDescription || product.description || `Comprá ${product.name} en Tendencia Shop`,
     metadataBase: new URL(publicSiteUrl),
     openGraph: {
-      title: product.name,
-      description: product.description || `Comprá ${product.name} en Tendencia Shop`,
+      title: product.seoTitle || product.name,
+      description: product.seoDescription || product.description || `Comprá ${product.name} en Tendencia Shop`,
       url: shareUrl,
       ...(shareImageUrl ? { images: [{ url: shareImageUrl, alt: product.name }] } : {}),
     },

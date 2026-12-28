@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { db } from '@/lib/db';
 import { products, categories, productImages, productVariants, productCategories } from '@/drizzle/schema';
-import { eq, sql, desc, asc, ilike, and, inArray } from 'drizzle-orm';
+import { eq, sql, desc, asc, ilike, and, or, inArray } from 'drizzle-orm';
 import ProductsTable from '@/components/admin/ProductsTable';
 
 export const dynamic = 'force-dynamic';
@@ -30,7 +30,12 @@ export default async function AdminProductsPage({ searchParams: searchParamsProm
   // Build query conditions
   const conditions = [];
   if (search) {
-    conditions.push(ilike(products.name, `%${search}%`));
+    const term = `%${search}%`;
+    conditions.push(or(
+      ilike(products.name, term),
+      ilike(products.sku, term),
+      sql`exists (select 1 from product_variants pv where pv.product_id = ${products.id} and pv.sku ilike ${term})`,
+    ));
   }
   if (categoryFilter) {
     conditions.push(sql`exists (
@@ -139,12 +144,6 @@ export default async function AdminProductsPage({ searchParams: searchParamsProm
 
   const totalPages = Math.ceil(productsData.total / perPage);
 
-  // Format price: cents → "25000"
-  const formatPrice = (cents: number | null) => {
-    if (!cents) return '';
-    return (cents / 100).toLocaleString('es-AR');
-  };
-
   // Build URL with current params
   const buildUrl = (overrides: Record<string, string | undefined>) => {
     const params = new URLSearchParams();
@@ -165,13 +164,7 @@ export default async function AdminProductsPage({ searchParams: searchParamsProm
           <p className="admin-page-subtitle">Administrá el catálogo, los precios, las categorías y la presentación comercial.</p>
         </div>
         <div className="admin-page-header-actions">
-          <button className="admin-btn admin-btn-secondary admin-btn-sm">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="5" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="12" cy="19" r="1" />
-            </svg>
-            Más opciones
-          </button>
-          <Link href="/admin/productos/new" className="admin-btn admin-btn-primary admin-btn-sm">
+          <Link href="/admin/productos/new" className="admin-btn admin-btn-primary">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="16" /><line x1="8" y1="12" x2="16" y2="12" />
             </svg>
@@ -195,7 +188,7 @@ export default async function AdminProductsPage({ searchParams: searchParamsProm
               type="text"
               name="search"
               defaultValue={search}
-              placeholder="Buscar por nombre, SKU o tags"
+              placeholder="Buscar por nombre o SKU"
               className="admin-input admin-productos-search-input"
             />
           </div>
@@ -203,7 +196,7 @@ export default async function AdminProductsPage({ searchParams: searchParamsProm
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <line x1="4" y1="21" x2="4" y2="14" /><line x1="4" y1="10" x2="4" y2="3" /><line x1="12" y1="21" x2="12" y2="12" /><line x1="12" y1="8" x2="12" y2="3" /><line x1="20" y1="21" x2="20" y2="16" /><line x1="20" y1="12" x2="20" y2="3" /><line x1="1" y1="14" x2="7" y2="14" /><line x1="9" y1="8" x2="15" y2="8" /><line x1="17" y1="16" x2="23" y2="16" />
             </svg>
-            Filtrar
+            Aplicar
           </button>
           <select
             name="sort"
@@ -232,7 +225,7 @@ export default async function AdminProductsPage({ searchParams: searchParamsProm
 
       {/* Product count */}
       <div className="admin-productos-count">
-        {productsData.total} productos
+        {productsData.total} {productsData.total === 1 ? 'producto' : 'productos'}
       </div>
 
       {/* Products table */}
@@ -244,7 +237,7 @@ export default async function AdminProductsPage({ searchParams: searchParamsProm
       {/* Pagination */}
       <div className="admin-pagination">
         <span className="admin-pagination-info">
-          Mostrando {offset + 1}-{Math.min(offset + perPage, productsData.total)} productos de {productsData.total}
+          Mostrando {productsData.total === 0 ? 0 : offset + 1}-{Math.min(offset + perPage, productsData.total)} productos de {productsData.total}
         </span>
 
         {totalPages > 1 && (

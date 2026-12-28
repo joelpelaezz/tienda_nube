@@ -87,7 +87,7 @@ export default async function DescuentosPage() {
                         )}
                       </td>
                       <td>
-                        <span className={`admin-product-status-badge ${isEffective ? 'admin-product-status-badge--active' : 'admin-product-status-badge--inactive'}`}>
+                        <span className={`admin-badge ${isEffective ? 'admin-badge-success' : 'admin-badge-neutral'}`}>
                           {coupon.isActive === false
                             ? 'Inactivo'
                             : expired

@@ -2,38 +2,38 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { deleteProduct } from './actions';
+import { bulkUpdateProducts } from './actions';
 
-export default function DeleteProductButton({ productId }: { productId: number }) {
+export default function DeleteProductButton({ productId, onDeleting, onError }: {
+  productId: number;
+  onDeleting?: () => void;
+  onError: (message: string) => void;
+}) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
 
   const handleDelete = async () => {
-    const confirmed = window.confirm('¿Estás seguro que querés eliminar este producto? Esta acción no se puede deshacer.');
-    if (!confirmed) return;
-
+    if (!window.confirm('¿Eliminar este producto? Esta acción no se puede deshacer.')) return;
     setLoading(true);
     try {
-      await deleteProduct(productId);
+      // Products with orders are kept, so past sales do not lose their items.
+      const result = await bulkUpdateProducts([productId], { type: 'delete' });
+      if (result?.blockedIds.includes(productId)) {
+        onError('Este producto tiene pedidos y no se puede eliminar. Para dejar de venderlo, ponelo como Oculto.');
+        setLoading(false);
+        return;
+      }
+      onDeleting?.();
       router.push('/admin/productos');
-    } catch (error) {
-      console.error('Error deleting product:', error);
+    } catch {
+      onError('No pudimos eliminar el producto. Probá de nuevo.');
       setLoading(false);
     }
   };
 
   return (
-    <button
-      className="admin-btn admin-btn-secondary admin-btn-sm"
-      onClick={handleDelete}
-      disabled={loading}
-      style={{ color: 'var(--nimbus-danger)' }}
-    >
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <polyline points="3 6 5 6 21 6" />
-        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-      </svg>
-      {loading ? 'Eliminando...' : 'Eliminar'}
+    <button type="button" className="admin-btn admin-btn-secondary admin-btn-sm admin-btn-danger-text" onClick={handleDelete} disabled={loading}>
+      {loading ? 'Eliminando…' : 'Eliminar'}
     </button>
   );
 }

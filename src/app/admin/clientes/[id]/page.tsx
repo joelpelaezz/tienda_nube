@@ -4,6 +4,8 @@ import TrackedWhatsAppLink from '@/components/TrackedWhatsAppLink';
 import { db } from '@/lib/db';
 import { customers, orders, orderItems } from '@/drizzle/schema';
 import { eq, desc } from 'drizzle-orm';
+import { getStatusBadgeClass, getStatusLabel, isOrderStatus, PAID_STATUSES } from '@/lib/orders/status';
+import { formatPrice } from '@/lib/utils/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,36 +13,10 @@ interface CustomerDetailPageProps {
   params: Promise<{ id: string }>;
 }
 
-function formatPrice(cents: number | null): string {
-  if (cents === null || cents === undefined) return '$0';
-  return '$' + cents.toLocaleString('es-AR');
-}
-
 function formatDate(date: Date | string | null): string {
   if (!date) return '—';
   const d = new Date(date);
   return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
-}
-
-function getStatusLabel(status: string): string {
-  switch (status) {
-    case 'pending': return 'Pendiente';
-    case 'confirmed': return 'Confirmado';
-    case 'packed': return 'Empaquetado';
-    case 'shipped': return 'Enviado';
-    case 'delivered': return 'Entregado';
-    case 'cancelled': return 'Cancelado';
-    default: return status;
-  }
-}
-
-function getStatusBadgeClass(status: string): string {
-  switch (status) {
-    case 'pending': return 'admin-detail-status-badge admin-detail-status-badge--pending';
-    case 'delivered': return 'admin-detail-status-badge admin-detail-status-badge--delivered';
-    case 'cancelled': return 'admin-detail-status-badge admin-detail-status-badge--cancelled';
-    default: return 'admin-detail-status-badge admin-detail-status-badge--default';
-  }
 }
 
 export default async function CustomerDetailPage({ params }: CustomerDetailPageProps) {
@@ -72,7 +48,9 @@ export default async function CustomerDetailPage({ params }: CustomerDetailPageP
     }
   }
 
-  const totalSpent = customerOrders.reduce((sum, o) => sum + o.total, 0);
+  const totalSpent = customerOrders
+    .filter((order) => isOrderStatus(order.status) && PAID_STATUSES.includes(order.status))
+    .reduce((sum, o) => sum + o.total, 0);
 
   return (
     <div>
@@ -207,11 +185,11 @@ export default async function CustomerDetailPage({ params }: CustomerDetailPageP
           <div className="admin-card">
             <h3 className="admin-detail-section-title">Resumen</h3>
             <div className="admin-detail-row">
-              <span className="admin-detail-row-label">Total gastado</span>
+              <span className="admin-detail-row-label">Total pagado</span>
               <span className="admin-detail-row-value" style={{ fontSize: 'var(--nimbus-fs-h5)' }}>{formatPrice(totalSpent)}</span>
             </div>
             <div className="admin-detail-row">
-              <span className="admin-detail-row-label">Compras realizadas</span>
+              <span className="admin-detail-row-label">Pedidos realizados</span>
               <span className="admin-detail-row-value">{customerOrders.length}</span>
             </div>
           </div>

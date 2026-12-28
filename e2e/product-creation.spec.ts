@@ -54,77 +54,93 @@ test.describe('Admin: Crear producto', () => {
     }
   });
 
-  test('crear producto completo con categoría y variantes', async ({ page }) => {
+  test('crear producto completo con categoría y variantes, y agregar un talle sin perder los datos', async ({ page }) => {
     const uniqueName = `Remera Capibara ${Date.now()}`;
-    // Name
-    await page.locator('input[placeholder="Nombre del producto"]').fill(uniqueName);
-    
-    // Description
-    await page.locator('textarea[placeholder="Descripción del producto"]').fill(
-      'Remera de algodón con estampa de capibara'
-    );
+    await page.getByLabel('Nombre', { exact: true }).fill(uniqueName);
+    await page.getByLabel('Descripción', { exact: true }).fill('Remera de algodón con estampa de capibara');
+    await page.getByLabel('Precio', { exact: true }).fill('5990');
+    await page.getByRole('checkbox', { name: 'Remeras', exact: true }).check();
 
-    // Price (first number input)
-    await page.locator('input[type="number"]').first().fill('5990');
-
-    // Category
-    await page.getByText('Remeras', { exact: true }).locator('..').locator('input[type="checkbox"]').check();
-
-    // Image URL
-    await page.locator('input[placeholder*="mitiendanube"]').fill(
+    await page.getByText('Agregar desde una dirección web').click();
+    await page.getByLabel('Dirección de la foto').fill(
       'https://dcdn-us.mitiendanube.com/stores/005/154/974/products/1000130760-6470519c0c2385666f17408796629820-100-0.webp'
     );
+    await page.getByRole('button', { name: 'Agregar', exact: true }).first().click();
+    await expect(page.getByText('Principal', { exact: true }).first()).toBeVisible();
 
-    // Variant property: Talle S and M
-    await page.getByRole('button', { name: '+ Agregar propiedad' }).click();
-    await page.getByRole('button', { name: 'Talle', exact: true }).click();
-    await page.locator('label.admin-variant-option-tag').filter({ hasText: /^S$/ }).click();
-    await page.locator('label.admin-variant-option-tag').filter({ hasText: /^M$/ }).click();
-    await page.getByRole('button', { name: 'Generar combinaciones' }).click();
-
-    const combinationRows = page.locator('.admin-combinations-table tbody tr');
-    await combinationRows.nth(0).locator('input[type="number"]').first().fill('10');
-    await combinationRows.nth(1).locator('input[type="number"]').first().fill('15');
-    await combinationRows.nth(0).locator('input[placeholder="Precio de la variante"]').fill('5990');
-    await combinationRows.nth(1).locator('input[placeholder="Precio de la variante"]').fill('5990');
-
-    // Submit
+    await page.getByRole('button', { name: '+ Talle', exact: true }).click();
+    await page.getByRole('checkbox', { name: 'S', exact: true }).check();
+    await page.getByRole('checkbox', { name: 'M', exact: true }).check();
+    await expect(page.getByLabel('Precio de S', { exact: true })).toHaveValue('5990');
+    await page.getByLabel('Stock de S', { exact: true }).fill('10');
+    await page.getByLabel('Stock de M', { exact: true }).fill('15');
     await page.getByRole('button', { name: 'Crear producto' }).first().click();
 
-    // Wait for redirect to product detail
     await expect(page).toHaveURL(/\/admin\/productos\/\d+/, { timeout: 15000 });
     await expect(page.locator('h1')).toContainText(uniqueName, { timeout: 10000 });
+    await expect(page.getByText('Producto creado.')).toBeVisible();
+
+    // Adding a size must keep the stock of the existing ones.
+    await page.getByRole('checkbox', { name: 'L', exact: true }).check();
+    await page.getByRole('button', { name: 'Guardar', exact: true }).first().click();
+    await expect(page.getByText('Cambios guardados.')).toBeVisible({ timeout: 15000 });
+    await page.reload();
+    const rows = page.locator('.pf-variants tbody tr');
+    await expect(rows).toHaveCount(3);
+    await expect(rows.filter({ hasText: /^S/ }).getByRole('link')).toHaveText('10');
+    await expect(rows.filter({ hasText: /^M/ }).getByRole('link')).toHaveText('15');
   });
 
-  test('crear producto mínimo (campos obligatorios)', async ({ page }) => {
-    const uniqueName = `Llavero Unico ${Date.now()}`;
+  test('crear producto mínimo y renombrarlo sin cambiar su dirección', async ({ page }) => {
+    const uniqueName = `Llavero Único ${Date.now()}`;
+    await page.getByLabel('Nombre', { exact: true }).fill(uniqueName);
+    await page.getByLabel('Precio', { exact: true }).fill('3500');
+    await page.getByRole('button', { name: 'Crear producto' }).last().click();
+    await expect(page.locator('h1')).toContainText(uniqueName, { timeout: 15000 });
 
-    // Dismiss cookie bar if visible
-    const cookieBtn = page.locator('.cookie-bar-btn');
-    if (await cookieBtn.isVisible().catch(() => false)) {
-      await cookieBtn.click();
-      await page.waitForTimeout(500);
-    }
-
-    await page.getByPlaceholder('Nombre del producto').fill(uniqueName);
-    // Target only the regular price. Offer and transfer prices share the same placeholder.
-    await page.locator('input[type="number"][placeholder="0"]').first().fill('3500');
-
-    // Click the FOOTER submit button
-    await page.getByRole('button', { name: 'Crear producto' }).last().click({ force: true });
-
-    // Wait for navigation
-    await page.waitForURL(/\/admin\/productos\/\d+/, { timeout: 15000 });
-
-    await expect(page.locator('h1')).toContainText(uniqueName, { timeout: 10000 });
+    const storeLink = page.getByRole('link', { name: 'Ver en tienda' });
+    const address = await storeLink.getAttribute('href');
+    expect(address).toMatch(/^\/productos\/llavero-unico-\d+$/);
+    await page.getByLabel('Nombre', { exact: true }).fill(`${uniqueName} nuevo`);
+    await page.getByRole('button', { name: 'Guardar', exact: true }).first().click();
+    await expect(page.getByText('Cambios guardados.')).toBeVisible({ timeout: 15000 });
+    await expect(storeLink).toHaveAttribute('href', address!);
   });
 
-  test('validación: sin nombre el formulario no se envía', async ({ page }) => {
-    await page.locator('input[type="number"]').first().fill('1000');
+  test('las fotos se achican antes de subirlas y se pueden reintentar', async ({ page }) => {
+    // The upload is mocked: tests must not write to the shared image storage.
+    let attempts = 0;
+    let uploadedBytes = 0;
+    await page.route('**/api/upload', async (route) => {
+      attempts++;
+      uploadedBytes = route.request().postDataBuffer()?.length ?? 0;
+      if (attempts === 1) return route.fulfill({ status: 500, json: { error: 'Falló la subida' } });
+      return route.fulfill({ json: { url: '/images/foto-de-prueba.webp', key: 'x' } });
+    });
+    const png = await page.evaluate(async () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 3000;
+      canvas.height = 1500;
+      const context = canvas.getContext('2d')!;
+      for (let x = 0; x < 3000; x += 10) { context.fillStyle = `hsl(${x % 360} 80% 50%)`; context.fillRect(x, 0, 10, 1500); }
+      return canvas.toDataURL('image/png').split(',')[1];
+    });
+    await page.getByTestId('product-photos').setInputFiles({ name: 'grande.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+    await page.getByRole('button', { name: 'Reintentar' }).click();
+    await expect(page.getByRole('button', { name: 'Editar foto 1' })).toBeVisible();
+    expect(attempts).toBe(2);
+    expect(uploadedBytes).toBeLessThan(4 * 1024 * 1024);
+  });
 
+  test('avisa qué falta y no pierde los cambios al salir', async ({ page }) => {
+    await page.getByLabel('Precio', { exact: true }).fill('1000');
     await page.getByRole('button', { name: 'Crear producto' }).first().click();
+    await expect(page.getByText('Poné un nombre para el producto.')).toBeVisible();
+    await expect(page.getByLabel('Nombre', { exact: true })).toBeFocused();
+    await expect(page).toHaveURL('/admin/productos/new');
 
-    // Should stay on the form (required field blocks submit)
-    await expect(page).toHaveURL('/admin/productos/new', { timeout: 5000 });
+    await page.getByRole('link', { name: '← Productos' }).click();
+    await page.getByRole('button', { name: 'Seguir editando' }).click();
+    await expect(page.getByLabel('Precio', { exact: true })).toHaveValue('1000');
   });
 });

@@ -40,7 +40,7 @@ export default function CouponRowActions({ id, code, isActive }: RowActionsProps
       </button>
       <button
         type="button"
-        className="admin-btn admin-btn-ghost admin-btn-sm admin-btn-remove"
+        className="admin-btn admin-btn-ghost admin-btn-sm admin-btn-danger-text"
         disabled={isPending}
         onClick={() => {
           if (window.confirm(`¿Eliminar el cupón ${code}? Los pedidos que ya lo usaron no se modifican.`)) {

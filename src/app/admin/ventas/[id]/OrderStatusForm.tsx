@@ -1,16 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { getStatusLabel, ORDER_STATUSES } from '@/lib/orders/status';
 import { updateOrderStatus } from '../actions';
-
-const STATUS_OPTIONS = [
-  { value: 'pending', label: 'Pendiente' },
-  { value: 'confirmed', label: 'Confirmado' },
-  { value: 'packed', label: 'Empaquetado' },
-  { value: 'shipped', label: 'Enviado' },
-  { value: 'delivered', label: 'Entregado' },
-  { value: 'cancelled', label: 'Cancelado' },
-];
 
 interface OrderStatusFormProps {
   orderId: number;
@@ -21,16 +13,29 @@ export default function OrderStatusForm({ orderId, currentStatus }: OrderStatusF
   const [status, setStatus] = useState(currentStatus);
   const [loading, setLoading] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState('');
+
+  // The server rejects reopening an order as pending, so do not offer it.
+  const options = ORDER_STATUSES.filter((option) => option !== 'pending' || currentStatus === 'pending');
 
   const handleSave = async () => {
     if (status === currentStatus) return;
+    if (status === 'cancelled') {
+      const stockNote = currentStatus === 'pending'
+        ? 'El stock reservado vuelve a estar disponible.'
+        : 'El stock ya descontado no se repone solo: ajustalo desde Inventario.';
+      if (!window.confirm(`¿Cancelar este pedido? ${stockNote}`)) return;
+    }
     setLoading(true);
+    setSaved(false);
+    setError('');
     try {
       await updateOrderStatus(orderId, status);
       setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
-    } catch (error) {
-      console.error('Error updating status:', error);
+      setTimeout(() => setSaved(false), 3000);
+    } catch (cause) {
+      console.error('Error updating status:', cause);
+      setError('No se pudo cambiar el estado. Recargá la página y revisá el stock de los productos del pedido.');
     } finally {
       setLoading(false);
     }
@@ -38,31 +43,17 @@ export default function OrderStatusForm({ orderId, currentStatus }: OrderStatusF
 
   return (
     <div className="admin-order-status-form">
-      <label className="admin-form-label">Estado del pedido</label>
+      <label className="admin-form-label" htmlFor="order-status">Cambiar estado</label>
       <div className="admin-order-status-row">
-        <select
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
-          className="admin-input"
-          style={{ width: 'auto', minWidth: '160px' }}
-        >
-          {STATUS_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
+        <select id="order-status" value={status} onChange={(event) => setStatus(event.target.value)} className="admin-input admin-order-status-select">
+          {options.map((option) => <option key={option} value={option}>{getStatusLabel(option)}</option>)}
         </select>
-        <button
-          onClick={handleSave}
-          disabled={loading || status === currentStatus}
-          className="admin-btn admin-btn-primary admin-btn-sm"
-        >
+        <button type="button" onClick={handleSave} disabled={loading || status === currentStatus} className="admin-btn admin-btn-primary">
           {loading ? 'Guardando...' : 'Guardar estado'}
         </button>
-        {saved && (
-          <span className="admin-save-confirm">✓ Guardado</span>
-        )}
       </div>
+      <div role="status">{saved && <span className="admin-save-confirm">✓ Estado guardado</span>}</div>
+      {error && <p className="admin-field-error" role="alert">{error}</p>}
     </div>
   );
 }

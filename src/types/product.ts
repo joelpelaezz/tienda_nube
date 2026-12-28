@@ -24,6 +24,8 @@ export interface ProductCardData {
 /** Full product detail data */
 export interface ProductDetailData extends ProductCardData {
   description?: string | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
   categoryName?: string | null;
   stock: number;
   reservedStock: number;

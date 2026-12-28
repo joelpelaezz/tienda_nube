@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { db } from '@/lib/db';
 import { orders, orderPayments, paymentExceptions, orderItems, customers } from '@/drizzle/schema';
 import { eq, sql, desc, ilike, and, or, count, inArray, isNotNull } from 'drizzle-orm';
+import { countQueues, getStatusBadgeClass, getStatusesForFilter, getStatusLabel, ORDER_QUEUES } from '@/lib/orders/status';
+import { formatPrice } from '@/lib/utils/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,20 +30,8 @@ async function getOrdersData(page: number, perPage: number, search: string, stat
       )
     );
   }
-  if (statusFilter && statusFilter !== 'all') {
-    // Map tab labels to statuses
-    const statusMap: Record<string, string[]> = {
-      'por-cobrar': ['pending', 'confirmed'],
-      'por-empaquetar': ['packed'],
-      'por-enviar': ['shipped'],
-      'por-retirar': ['ready-for-pickup'],
-      'por-archivar': ['delivered'],
-    };
-    const statuses = statusMap[statusFilter] || [statusFilter];
-    if (statuses.length > 0) {
-      conditions.push(inArray(orders.status, statuses));
-    }
-  }
+  const statuses = getStatusesForFilter(statusFilter);
+  if (statuses) conditions.push(inArray(orders.status, statuses));
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
   const [ordersList, countResult, statusCounts] = await Promise.all([
@@ -81,51 +71,10 @@ async function getOrdersData(page: number, perPage: number, search: string, stat
   };
 }
 
-function getStatusCounts(statusCounts: { status: string; count: number }[]) {
-  const map: Record<string, number> = {};
-  for (const row of statusCounts) {
-    map[row.status] = row.count;
-  }
-  return {
-    pending: map['pending'] || 0,
-    confirmed: map['confirmed'] || 0,
-    packed: map['packed'] || 0,
-    shipped: map['shipped'] || 0,
-    delivered: map['delivered'] || 0,
-    cancelled: map['cancelled'] || 0,
-  };
-}
-
-function formatPrice(cents: number | null): string {
-  if (cents === null || cents === undefined) return '$0';
-  return '$' + cents.toLocaleString('es-AR');
-}
-
 function formatDate(date: Date | string | null): string {
   if (!date) return '—';
   const d = new Date(date);
   return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
-}
-
-function getStatusClass(status: string): string {
-  switch (status) {
-    case 'pending': return 'admin-order-status admin-order-status-pending';
-    case 'delivered': return 'admin-order-status admin-order-status-delivered';
-    case 'cancelled': return 'admin-order-status admin-order-status-cancelled';
-    default: return 'admin-order-status admin-order-status-default';
-  }
-}
-
-function getStatusLabel(status: string): string {
-  switch (status) {
-    case 'pending': return 'Pendiente';
-    case 'confirmed': return 'Confirmado';
-    case 'packed': return 'Empaquetado';
-    case 'shipped': return 'Enviado';
-    case 'delivered': return 'Entregado';
-    case 'cancelled': return 'Cancelado';
-    default: return status;
-  }
 }
 
 function buildUrl(overrides: Record<string, string | undefined>) {
@@ -150,15 +99,12 @@ export default async function VentasPage({ searchParams: searchParamsPromise }: 
     .where(isNotNull(orderPayments.reconciliationReason)).orderBy(desc(orderPayments.updatedAt));
   const providerAlerts = await db.select({ paymentId: paymentExceptions.providerPaymentId, reason: paymentExceptions.reason, orderId: paymentExceptions.orderId, orderNumber: orders.orderNumber })
     .from(paymentExceptions).leftJoin(orders, eq(paymentExceptions.orderId, orders.id)).orderBy(desc(paymentExceptions.createdAt));
-  const counts = getStatusCounts(statusCounts);
+  const counts = countQueues(statusCounts);
   const totalPages = Math.ceil(total / perPage);
 
   const tabs = [
-    { label: 'Todas', value: 'all', count: total },
-    { label: 'Por cobrar', value: 'por-cobrar', count: counts.pending + counts.confirmed },
-    { label: 'Por empaquetar', value: 'por-empaquetar', count: counts.packed },
-    { label: 'Por enviar', value: 'por-enviar', count: counts.shipped },
-    { label: 'Por archivar', value: 'por-archivar', count: counts.delivered },
+    { label: 'Todas', value: 'all', count: counts.all },
+    ...ORDER_QUEUES.map((queue) => ({ label: queue.label, value: queue.value, count: counts[queue.value] })),
   ];
 
   return (
@@ -176,51 +122,36 @@ export default async function VentasPage({ searchParams: searchParamsPromise }: 
       {/* Header */}
       <div className="admin-page-header">
         <h1 className="admin-page-title">Ventas</h1>
-        <div className="admin-page-header-actions">
-          <button className="admin-btn admin-btn-secondary admin-btn-sm">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" />
-            </svg>
-            Exportar lista
-          </button>
-        </div>
       </div>
 
       {/* Search + Filters */}
-      <div className="admin-filter-row">
-        <form method="GET" action="/admin/ventas" className="admin-search-wrapper" style={{ flex: 1, display: 'flex', gap: 'var(--nimbus-space-2)' }}>
-          {statusFilter !== 'all' && <input type="hidden" name="status" value={statusFilter} />}
-          <div className="admin-search-wrapper" style={{ flex: 1 }}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="11" cy="11" r="8" /><path d="M21 21l-4.35-4.35" />
-            </svg>
-            <input
-              type="text"
-              name="search"
-              defaultValue={search}
-              placeholder="Buscar por número de orden, nombre o email del cliente"
-              className="admin-search-input"
-            />
-          </div>
-          <button type="submit" className="admin-btn admin-btn-secondary admin-btn-sm">
-            Buscar
-          </button>
-        </form>
+      <nav className="admin-status-tabs" aria-label="Filtrar por estado">
+        {tabs.map((tab) => (
+          <Link
+            key={tab.value}
+            href={buildUrl({ page: '1', search, status: tab.value })}
+            className={`admin-status-tab ${statusFilter === tab.value ? 'admin-status-tab-active' : ''}`}
+            aria-current={statusFilter === tab.value ? 'true' : undefined}
+          >
+            <span>{tab.label}</span>
+            <span className="admin-status-badge">{tab.count}</span>
+          </Link>
+        ))}
+      </nav>
 
-        {/* Status tabs */}
-        <div className="admin-status-tabs">
-          {tabs.map((tab) => (
-            <Link
-              key={tab.value}
-              href={buildUrl({ page: '1', search, status: tab.value })}
-              className={`admin-status-tab ${statusFilter === tab.value ? 'admin-status-tab-active' : ''}`}
-            >
-              <span>{tab.label}</span>
-              <span className="admin-status-badge">{tab.count}</span>
-            </Link>
-          ))}
-        </div>
-      </div>
+      <form method="GET" action="/admin/ventas" className="admin-list-search">
+        {statusFilter !== 'all' && <input type="hidden" name="status" value={statusFilter} />}
+        <input
+          type="search"
+          name="search"
+          defaultValue={search}
+          placeholder="Número de orden, nombre o email"
+          aria-label="Buscar ventas por número de orden, nombre o email"
+          className="admin-input"
+        />
+        <button type="submit" className="admin-btn admin-btn-secondary">Buscar</button>
+        {search && <Link href={buildUrl({ status: statusFilter })} className="admin-btn admin-btn-ghost">Limpiar</Link>}
+      </form>
 
       {/* Content */}
       {ordersList.length === 0 ? (
@@ -229,10 +160,10 @@ export default async function VentasPage({ searchParams: searchParamsPromise }: 
             <circle cx="11" cy="11" r="8" /><path d="M21 21l-4.35-4.35" />
           </svg>
           <h2 className="admin-empty-state-title">
-            {search ? 'No encontramos ventas para tu búsqueda' : 'No hay ventas aún'}
+            {search ? `No encontramos ventas para “${search}”` : statusFilter !== 'all' ? 'No hay ventas en este estado' : 'Todavía no hay ventas'}
           </h2>
           <p className="admin-empty-state-text">
-            {search ? 'Probá con otros términos de búsqueda.' : 'Las ventas aparecerán cuando los clientes hagan pedidos.'}
+            {search ? 'Probá con el número de orden o el email del cliente.' : statusFilter !== 'all' ? 'Elegí otro estado para ver el resto de los pedidos.' : 'Cuando un cliente haga un pedido, lo vas a ver acá.'}
           </p>
         </div>
       ) : (
@@ -240,9 +171,6 @@ export default async function VentasPage({ searchParams: searchParamsPromise }: 
           <table className="admin-table">
             <thead>
               <tr>
-                <th style={{ width: 40 }}>
-                  <input type="checkbox" className="admin-checkbox" />
-                </th>
                 <th>Orden</th>
                 <th>Estado</th>
                 <th>Cliente</th>
@@ -254,15 +182,12 @@ export default async function VentasPage({ searchParams: searchParamsPromise }: 
               {ordersList.map((order) => (
                 <tr key={order.id}>
                   <td>
-                    <input type="checkbox" className="admin-checkbox" />
-                  </td>
-                  <td>
                     <Link href={`/admin/ventas/${order.id}`} className="admin-link">
                       {order.orderNumber}
                     </Link>
                   </td>
                   <td>
-                    <span className={getStatusClass(order.status)}>
+                    <span className={getStatusBadgeClass(order.status)}>
                       {getStatusLabel(order.status)}
                     </span>
                   </td>
@@ -323,17 +248,6 @@ export default async function VentasPage({ searchParams: searchParamsPromise }: 
           </div>
         </div>
       )}
-
-      {/* Help link */}
-      <div className="admin-help-link">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><line x1="12" y1="17" x2="12.01" y2="17" />
-        </svg>
-        <span style={{ color: 'var(--color-text-muted)', cursor: 'default' }}>Más sobre ventas</span>
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /><polyline points="15 3 21 3 21 9" /><line x1="10" y1="14" x2="21" y2="3" />
-        </svg>
-      </div>
     </div>
   );
 }
