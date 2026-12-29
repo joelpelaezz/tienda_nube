@@ -5,8 +5,10 @@ import { settings, paymentMethods } from '@/drizzle/schema';
 import { asc, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/lib/auth';
+import { DEFAULT_TRACKING_MESSAGE } from '@/lib/checkout-messages';
 import { getDefaultSiteUrl, normalizeSiteUrl } from '@/lib/site-url';
 import { getAliasError, getCbuError, normalizeCbu } from '@/lib/bank-transfer';
+import { parseOrderExpiryDays } from '@/lib/orders/expiry';
 import { SOCIAL_NETWORKS, normalizeSocialUrl } from '@/lib/social';
 import {
   DEFAULT_HOME_CAROUSEL_SLIDES,
@@ -57,6 +59,13 @@ export interface StoreSettings {
   checkoutNoteLabel: string;
   checkoutNoteRequired: boolean;
   checkoutTrackingMessage: string;
+  /** Days an unpaid order keeps its stock. Zero means it is never cancelled. */
+  orderExpiryDays: number;
+  // Legal pages. Empty texts show the ones in src/lib/legal.ts.
+  legalName: string;
+  legalTaxId: string;
+  legalTermsText: string;
+  legalPrivacyText: string;
   // Bank transfer. Only shown to the buyer of a transfer order.
   bankTransferHolder: string;
   bankTransferAlias: string;
@@ -108,7 +117,12 @@ export async function getSettings(): Promise<StoreSettings> {
     checkoutNoteEnabled: map['checkout_note_enabled'] !== 'false',
     checkoutNoteLabel: map['checkout_note_label'] || 'Notas del pedido',
     checkoutNoteRequired: map['checkout_note_required'] === 'true',
-    checkoutTrackingMessage: map['checkout_tracking_message'] || 'Te enviamos la confirmación a tu email. Preparamos tu pedido y te notificaremos cuando esté listo para enviar.',
+    checkoutTrackingMessage: map['checkout_tracking_message'] || DEFAULT_TRACKING_MESSAGE,
+    orderExpiryDays: parseOrderExpiryDays(map['order_expiry_days']),
+    legalName: map['legal_name'] || '',
+    legalTaxId: map['legal_tax_id'] || '',
+    legalTermsText: map['legal_terms_text'] || '',
+    legalPrivacyText: map['legal_privacy_text'] || '',
     bankTransferHolder: map['bank_transfer_holder'] || '',
     bankTransferAlias: map['bank_transfer_alias'] || '',
     bankTransferCbu: map['bank_transfer_cbu'] || '',
@@ -126,6 +140,7 @@ export async function saveSettings(data: Partial<StoreSettings>): Promise<void> 
     if (error) throw new Error(error);
     values[key] = url;
   }
+  if (values.orderExpiryDays !== undefined) values.orderExpiryDays = parseOrderExpiryDays(values.orderExpiryDays);
   if (values.bankTransferAlias !== undefined) values.bankTransferAlias = values.bankTransferAlias.trim();
   if (values.bankTransferCbu !== undefined) values.bankTransferCbu = normalizeCbu(values.bankTransferCbu);
   const bankError = getAliasError(values.bankTransferAlias ?? '') ?? getCbuError(values.bankTransferCbu ?? '');

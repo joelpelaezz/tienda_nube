@@ -1855,6 +1855,62 @@ a {
   border-top: 1px solid var(--color-border);
 }
 
+.footer-legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 24px;
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+
+.footer-legal-links a {
+  color: var(--color-text-secondary);
+  transition: color 0.2s ease;
+}
+
+.footer-legal-links a:hover {
+  color: var(--color-primary);
+}
+
+.legal-page {
+  max-width: 720px;
+  margin-inline: auto;
+  padding-block: 24px 40px;
+}
+
+.legal-text h2 {
+  margin: 32px 0 8px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.legal-text p,
+.legal-text ul {
+  margin: 0 0 12px;
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.legal-text ul {
+  padding-left: 20px;
+  list-style: disc;
+}
+
+.legal-result {
+  padding: 24px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.legal-result-code {
+  margin: 12px 0;
+  font-size: 22px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
 .footer-legal p {
   margin: 0;
   font-size: 12px;

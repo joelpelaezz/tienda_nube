@@ -3,7 +3,9 @@
 import { useEffect, useState } from 'react';
 import { getSettings, saveSettings } from '../actions';
 import ConfigSectionShell from '../components/ConfigSectionShell';
-import { TextAreaField, TextField, ToggleField } from '../components/fields';
+import { SelectField, TextAreaField, TextField, ToggleField } from '../components/fields';
+import { DEFAULT_TRACKING_MESSAGE } from '@/lib/checkout-messages';
+import { DEFAULT_ORDER_EXPIRY_DAYS, ORDER_EXPIRY_DAYS_OPTIONS } from '@/lib/orders/expiry';
 
 type CheckoutOptions = {
   checkoutRequirePhone: boolean;
@@ -11,6 +13,7 @@ type CheckoutOptions = {
   checkoutNoteLabel: string;
   checkoutNoteRequired: boolean;
   checkoutTrackingMessage: string;
+  orderExpiryDays: number;
 };
 
 const EMPTY: CheckoutOptions = {
@@ -18,7 +21,8 @@ const EMPTY: CheckoutOptions = {
   checkoutNoteEnabled: true,
   checkoutNoteLabel: 'Notas del pedido',
   checkoutNoteRequired: false,
-  checkoutTrackingMessage: 'Te enviamos la confirmación a tu email. Preparamos tu pedido y te notificaremos cuando esté listo para enviar.',
+  checkoutTrackingMessage: DEFAULT_TRACKING_MESSAGE,
+  orderExpiryDays: DEFAULT_ORDER_EXPIRY_DAYS,
 };
 
 // C4-TRACE: checkout options section controls what the buyer must provide.
@@ -34,6 +38,7 @@ export default function OpcionesCheckoutPage() {
         checkoutNoteLabel: settings.checkoutNoteLabel,
         checkoutNoteRequired: settings.checkoutNoteRequired,
         checkoutTrackingMessage: settings.checkoutTrackingMessage,
+        orderExpiryDays: settings.orderExpiryDays,
       });
       setLoading(false);
     });
@@ -50,6 +55,7 @@ export default function OpcionesCheckoutPage() {
       checkoutNoteLabel: values.checkoutNoteLabel,
       checkoutNoteRequired: values.checkoutNoteRequired,
       checkoutTrackingMessage: values.checkoutTrackingMessage,
+      orderExpiryDays: values.orderExpiryDays,
     });
   };
 
@@ -60,7 +66,7 @@ export default function OpcionesCheckoutPage() {
   return (
     <ConfigSectionShell
       title="Opciones del checkout"
-      description="Qué información le pedís a tu cliente durante la compra."
+      description="Qué le pedís a tu cliente y cuánto esperás el pago."
       onSave={handleSave}
     >
       <div className="admin-card">
@@ -108,6 +114,22 @@ export default function OpcionesCheckoutPage() {
               </label>
             </>
           )}
+        </div>
+      </div>
+
+      <div className="admin-card" style={{ marginTop: '16px' }}>
+        <div className="admin-card-header">
+          <h2 className="admin-card-title">Pedidos sin pagar</h2>
+        </div>
+        <div className="admin-card-body">
+          <SelectField
+            id="config-order-expiry"
+            label="Cancelar el pedido si no lo pagan en"
+            value={String(values.orderExpiryDays)}
+            onChange={(value) => update('orderExpiryDays', Number(value))}
+            options={ORDER_EXPIRY_DAYS_OPTIONS.map((days) => ({ value: String(days), label: days ? `${days} días` : 'No cancelar nunca' }))}
+            hint="El stock reservado vuelve a estar a la venta. Se revisa una vez por día. Si te pagan por transferencia, confirmá el pago antes de ese plazo."
+          />
         </div>
       </div>
 

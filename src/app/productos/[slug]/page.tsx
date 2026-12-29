@@ -19,17 +19,13 @@ import type { Metadata } from 'next';
 import { getSettings } from '@/app/admin/configuracion/actions';
 import { getStorePaymentMethods } from '@/lib/store-payments';
 import { getPublicShippingMethods } from '@/lib/public-shipping';
+import { getProductJsonLd, serializeJsonLd, toAbsoluteUrl } from '@/lib/seo';
 import { getPricePresentation, isSellablePrice } from '@/lib/products/pricing';
 
 interface ProductPageProps {
   params: Promise<{
     slug: string;
   }>;
-}
-
-function toAbsoluteUrl(url: string | undefined, publicSiteUrl: string) {
-  if (!url) return undefined;
-  return url.startsWith('/') ? `${publicSiteUrl}${url}` : url;
 }
 
 async function getProduct(slug: string): Promise<ProductDetailData[]> {
@@ -172,13 +168,14 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
   const product = productData[0];
   const shareSettings = await getSettings();
   const publicSiteUrl = shareSettings.publicSiteUrl;
-  const shareUrl = `${publicSiteUrl}/productos/${product.slug}/`;
+  const shareUrl = `${publicSiteUrl}/productos/${product.slug}`;
   const shareText = shareSettings.socialShareText.replace('{product}', product.name);
-  const shareImageUrl = toAbsoluteUrl(shareSettings.socialShareImageUrl || product.imageUrl || undefined, publicSiteUrl);
+  const shareImageUrl = toAbsoluteUrl(shareSettings.socialShareImageUrl || product.imageUrl || '', publicSiteUrl);
   return {
     title: product.seoTitle || `${product.name} - Tendencia Shop`,
     description: product.seoDescription || product.description || `Comprá ${product.name} en Tendencia Shop`,
     metadataBase: new URL(publicSiteUrl),
+    alternates: { canonical: shareUrl },
     openGraph: {
       title: product.seoTitle || product.name,
       description: product.seoDescription || product.description || `Comprá ${product.name} en Tendencia Shop`,
@@ -208,9 +205,9 @@ export default async function ProductPage({ params }: ProductPageProps) {
   const shippingMethods = await getPublicShippingMethods();
   const hasActiveShippingMethod = shippingMethods.length > 0;
   const publicSiteUrl = shareSettings.publicSiteUrl;
-  const shareUrl = `${publicSiteUrl}/productos/${product.slug}/`;
+  const shareUrl = `${publicSiteUrl}/productos/${product.slug}`;
   const shareText = shareSettings.socialShareText.replace('{product}', product.name);
-  const shareImageUrl = toAbsoluteUrl(shareSettings.socialShareImageUrl || product.imageUrl || undefined, publicSiteUrl) || '';
+  const shareImageUrl = toAbsoluteUrl(shareSettings.socialShareImageUrl || product.imageUrl || '', publicSiteUrl);
   // C4-TRACE: only render payment and shipping amounts when a positive product/variant price exists.
   const productPresentation = getPricePresentation({
     regularPrice: product.price,
@@ -232,8 +229,30 @@ export default async function ProductPage({ params }: ProductPageProps) {
     .filter((p) => p.imageUrl !== null)
      .map((p) => ({ url: p.imageUrl as string, alt: p.imageAlt || product.name }));
 
+  const isDigital = product.productType === 'digital';
+  const jsonLd = getProductJsonLd({
+    name: product.name,
+    description: product.seoDescription || product.description,
+    images: allImages.map((image) => image.url),
+    url: shareUrl,
+    siteUrl: publicSiteUrl,
+    brand: shareSettings.storeName,
+    offers: variants.length === 0
+      ? [{ priceCents: productPresentation.finalPrice, available: isDigital || product.stock > product.reservedStock }]
+      : variants.map((variant) => ({
+        priceCents: getPricePresentation({
+          regularPrice: product.price,
+          offerPrice: product.priceOffer,
+          variantRegularPrice: variant.price,
+          variantOfferPrice: variant.priceOffer,
+        }).finalPrice,
+        available: isDigital || (variantStockMap[variant.id] ?? 0) > 0,
+      })),
+  });
+
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
       <Header />
       <CartDrawer />
 

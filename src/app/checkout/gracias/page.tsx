@@ -4,7 +4,9 @@ import Link from 'next/link';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import CartDrawer from '@/components/CartDrawer';
-import { formatPrice } from '@/lib/utils/format';
+import { DEFAULT_TRACKING_MESSAGE } from '@/lib/checkout-messages';
+import { getPaymentDeadline } from '@/lib/orders/expiry';
+import { formatDateTime, formatPrice } from '@/lib/utils/format';
 import { db } from '@/lib/db';
 import { orders } from '@/drizzle/schema';
 import { and, eq } from 'drizzle-orm';
@@ -17,7 +19,7 @@ import { getSettings } from '@/app/admin/configuracion/actions';
 export default async function CheckoutGraciasPage({
   searchParams,
 }: {
-  searchParams: Promise<{ order?: string; status?: string; payment_id?: string }>;
+  searchParams: Promise<{ order?: string; external_reference?: string; status?: string; payment_id?: string }>;
 }) {
   const params = await searchParams;
   const paymentStatus = params.status;
@@ -27,17 +29,18 @@ export default async function CheckoutGraciasPage({
   const trackingMessage = storeSettings.checkoutTrackingMessage;
 
   // C4-TRACE: an order, and the bank details to pay it, are only shown to the customer who placed it.
-  const orderId = parsePositiveId(params.order);
+  const orderId = parsePositiveId(params.order ?? params.external_reference);
   const userId = orderId ? parsePositiveId((await getCurrentSession())?.userId) : null;
   const [order] = orderId && userId
     ? await db
-        .select({ orderNumber: orders.orderNumber, total: orders.total, status: orders.status, paymentMethod: orders.paymentMethod })
+        .select({ orderNumber: orders.orderNumber, total: orders.total, status: orders.status, paymentMethod: orders.paymentMethod, createdAt: orders.createdAt })
         .from(orders)
         .where(and(eq(orders.id, orderId), eq(orders.userId, userId)))
         .limit(1)
     : [];
   const orderNumber = order?.orderNumber ?? '';
   const total = order?.total ?? 0;
+  const deadline = order?.status === 'pending' ? getPaymentDeadline(order.createdAt, storeSettings.orderExpiryDays) : null;
 
   if (order?.paymentMethod === 'transferencia' && order.status === 'pending' && hasBankDetails(storeSettings)) {
     const rows = [
@@ -57,6 +60,7 @@ export default async function CheckoutGraciasPage({
           <h1 className="checkout-gracias-title">Hacé la transferencia</h1>
           <p className="checkout-gracias-subtitle">
             Tu pedido <strong>#{orderNumber}</strong> quedó registrado. Lo preparamos cuando recibamos el pago.
+            {deadline && <> Te reservamos los productos hasta el <strong>{formatDateTime(deadline)}</strong>.</>}
           </p>
           <dl className="checkout-gracias-details">
             {rows.map((row) => (
@@ -78,6 +82,9 @@ export default async function CheckoutGraciasPage({
                 Enviar comprobante por WhatsApp
               </a>
             )}
+            <Link href={`/mis-pedidos/${orderId}`} className="ch-btn ch-btn-secondary">
+              Ver mi pedido
+            </Link>
             <Link href="/productos/" className="ch-btn ch-btn-secondary">
               Seguir comprando
             </Link>
@@ -123,7 +130,7 @@ export default async function CheckoutGraciasPage({
                 </div>
               )}
               <p className="checkout-gracias-text">
-                {trackingMessage || 'Te enviamos la confirmación a tu email.'}
+                {trackingMessage || DEFAULT_TRACKING_MESSAGE}
               </p>
             </div>
           </>
@@ -161,15 +168,18 @@ export default async function CheckoutGraciasPage({
               )}
               <p className="checkout-gracias-text">
                 Completá el pago para confirmar tu pedido.
-                <br />
-                Tarjeta de prueba: <strong>4074 0959 0139 1213</strong>,
-                cualquier CVV, vencimiento futuro.
+                {deadline && <> Te reservamos los productos hasta el <strong>{formatDateTime(deadline)}</strong>.</>}
               </p>
             </div>
           </>
         )}
 
         <div className="checkout-gracias-actions">
+          {order && (
+            <Link href={`/mis-pedidos/${orderId}`} className="ch-btn ch-btn-secondary">
+              Ver mi pedido
+            </Link>
+          )}
           <Link href="/productos/" className="ch-btn ch-btn-primary">
             Seguir comprando
           </Link>

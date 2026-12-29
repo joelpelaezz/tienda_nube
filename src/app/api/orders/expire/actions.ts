@@ -5,6 +5,8 @@ import { orders, orderItems, products, productVariants } from '@/drizzle/schema'
 import { eq, and, sql } from 'drizzle-orm';
 import { parseExpiryAge } from '@/lib/payment-security';
 
+export const EXPIRED_ORDER_NOTE = '[Cancelado automáticamente por falta de pago]';
+
 /**
  * Expires pending orders older than `maxAgeMinutes` and releases their reserved stock.
  *
@@ -14,6 +16,7 @@ import { parseExpiryAge } from '@/lib/payment-security';
 export async function expirePendingOrders(maxAgeMinutes = 30): Promise<{
   expired: number;
   releasedItems: number;
+  failed: number;
 }> {
   // C4-TRACE: this server-only module is not a remotely callable server action.
   if (parseExpiryAge(String(maxAgeMinutes)) === null) throw new Error('Invalid expiry age');
@@ -29,19 +32,20 @@ export async function expirePendingOrders(maxAgeMinutes = 30): Promise<{
     );
 
   if (expiredOrders.length === 0) {
-    return { expired: 0, releasedItems: 0 };
+    return { expired: 0, releasedItems: 0, failed: 0 };
   }
 
   let totalReleased = 0;
 
   let expired = 0;
+  let failed = 0;
   for (const orderId of expiredOrders.map((o) => o.id)) {
+    // One order with inconsistent stock rolls back alone and must not keep the others reserved.
     const released = await db.transaction(async (tx) => {
       // Claim the pending state before releasing stock, serialized with payment confirmation.
       const [claimed] = await tx.update(orders).set({
         status: 'cancelled',
-        // C4-TRACE: bind the age outside the SQL literal so PostgreSQL can type it.
-        notes: sql`COALESCE(${orders.notes}, '') || ' [EXPIRED:auto-expired after ' || ${maxAgeMinutes}::text || ' min]'`,
+        notes: sql`concat_ws(E'\\n', nullif(${orders.notes}, ''), ${EXPIRED_ORDER_NOTE}::text)`,
       }).where(and(eq(orders.id, orderId), eq(orders.status, 'pending'),
         sql`${orders.createdAt} < NOW() - make_interval(secs => ${maxAgeMinutes} * 60)`)).returning({ id: orders.id });
       if (!claimed) return null;
@@ -86,9 +90,13 @@ export async function expirePendingOrders(maxAgeMinutes = 30): Promise<{
 
       await tx.update(orderItems).set({ stockReserved: false }).where(eq(orderItems.orderId, orderId));
       return releasedItems;
+    }).catch((error) => {
+      failed++;
+      console.error(`[expirePendingOrders] order ${orderId} was not cancelled:`, error);
+      return null;
     });
     if (released !== null) { expired++; totalReleased += released; }
   }
 
-  return { expired, releasedItems: totalReleased };
+  return { expired, releasedItems: totalReleased, failed };
 }

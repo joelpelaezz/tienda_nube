@@ -4,11 +4,13 @@ import './checkout.css';
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import Image from 'next/image';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import CartDrawer from '@/components/CartDrawer';
+import { STORE_LOGO_URL } from '@/lib/brand';
 import { useCartStore } from '@/lib/store';
 import { createOrder, getCartPrices, validateCoupon, type CouponValidation } from './actions';
 import { PAYMENT_METHOD_LABELS, getCheckoutMethods, getCheckoutTotals, type CheckoutPaymentMethod } from '@/lib/checkout-totals';
@@ -43,6 +45,7 @@ async function fetchShippingQuotes(postalCode: string, subtotal: number): Promis
 
 export default function CheckoutPage() {
   const router = useRouter();
+  const { status: sessionStatus } = useSession();
   const { items, clearCart, updatePrices } = useCartStore();
   const [step, setStep] = useState<'form' | 'payment'>('form');
   const [loading, setLoading] = useState(false);
@@ -340,6 +343,7 @@ export default function CheckoutPage() {
     );
   }
 
+  const needsLogin = sessionStatus === 'unauthenticated';
   const currentStepIndex = step === 'form' ? 1 : 2;
 
   return (
@@ -352,7 +356,7 @@ export default function CheckoutPage() {
           <div className="container">
             <Link href="/" className="ch-logo-link">
               <Image
-                src="https://dcdn-us.mitiendanube.com/stores/005/154/974/themes/common/logo-1470273192-1725027146-d4ccbc266b0dfc03cd9ab1fea319470f1725027146-480-0.webp"
+                src={STORE_LOGO_URL}
                 alt="Tendencia Shop"
                 width={240}
                 height={64}
@@ -391,6 +395,12 @@ export default function CheckoutPage() {
         </div>
 
         <div className="container">
+          {needsLogin && (
+            <p className="ch-login-notice">
+              Para comprar necesitás una cuenta. <Link href="/ingresar?callbackUrl=/checkout">Iniciá sesión</Link> o{' '}
+              <Link href="/registro?callbackUrl=/checkout">creá tu cuenta</Link>: tu carrito queda guardado.
+            </p>
+          )}
           <div className="ch-layout">
             {/* ─── Left: Form ─── */}
             <div className="ch-form-col">

@@ -2,9 +2,10 @@ import NextAuth from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
 import { db } from '@/lib/db';
 import { users } from '@/drizzle/schema';
-import { eq } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import bcrypt from 'bcryptjs';
 import type { User } from 'next-auth';
+import { getPasswordStamp } from '@/lib/password-stamp';
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   providers: [
@@ -15,18 +16,17 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         password: { label: 'Password', type: 'password' },
       },
       async       authorize(credentials: Partial<Record<'email' | 'password', unknown>>) {
-        if (!credentials?.email || !credentials?.password) {
-          return null;
-        }
-
-        const email = credentials.email as string;
-        const password = credentials.password as string;
+        const email = typeof credentials?.email === 'string' ? credentials.email.trim() : '';
+        const password = typeof credentials?.password === 'string' ? credentials.password : '';
+        if (!email || !password) return null;
 
         try {
           const result = await db
             .select()
             .from(users)
-            .where(eq(users.email, email))
+            .where(eq(sql`lower(${users.email})`, email.toLowerCase()))
+            // Old accounts may differ only in capitals; the exact address wins.
+            .orderBy(desc(eq(users.email, email)))
             .limit(1);
 
           const user = result[0];
@@ -47,6 +47,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             email: user.email,
             image: user.image ?? null,
             role: user.role ?? 'customer',
+            passwordStamp: getPasswordStamp(user.password),
           } as User;
         } catch (error) {
           // Returning null would report a database failure as wrong credentials.
@@ -61,8 +62,20 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       if (user) {
         token.id = user.id;
         token.role = (user as any).role;
+        token.passwordStamp = (user as any).passwordStamp;
+        return token;
       }
-      return token;
+      // C4-TRACE: changing the password ends every session opened with the old one. Sessions older than
+      // this check have no stamp, so they must log in again.
+      if (!token.passwordStamp) return null;
+      try {
+        const [current] = await db.select({ password: users.password }).from(users).where(eq(users.id, Number(token.id))).limit(1);
+        return current?.password && getPasswordStamp(current.password) === token.passwordStamp ? token : null;
+      } catch (error) {
+        // Throwing here would delete the cookie, so a short database failure would log everyone out.
+        console.error('Session check error:', error);
+        return token;
+      }
     },
     async session({ session, token }) {
       if (session.user) {

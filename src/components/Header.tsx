@@ -7,6 +7,7 @@ import { useSession } from 'next-auth/react';
 import { useCartStore } from '@/lib/store';
 import { usePathname } from 'next/navigation';
 import LogoutButton from '@/components/LogoutButton';
+import { STORE_LOGO_URL } from '@/lib/brand';
 import { formatPrice } from '@/lib/utils/format';
 
 export default function Header() {
@@ -80,6 +81,7 @@ export default function Header() {
     if (pathname === '/') return 'INICIO';
     if (pathname.startsWith('/productos')) return 'PRODUCTOS';
     if (pathname.startsWith('/contacto')) return 'CONTACTO';
+    if (pathname.startsWith('/mis-pedidos')) return 'MIS PEDIDOS';
     return 'INICIO';
   };
 
@@ -102,6 +104,7 @@ export default function Header() {
                 <span className="text-sm text-gray-600">
                   Hola, <strong>{session.user.name || session.user.email}</strong>
                 </span>
+                <Link href="/mis-pedidos" className="hover:underline text-sm">Mis pedidos</Link>
                 <LogoutButton className="hover:underline text-sm" />
                 {session.user.role === 'admin' && (
                   <Link href="/admin" className="hover:underline text-sm font-semibold">
@@ -128,7 +131,7 @@ export default function Header() {
           <div className="flex items-center justify-between py-3">
             <Link href="/" className="flex-shrink-0">
               <Image
-                src="https://dcdn-us.mitiendanube.com/stores/005/154/974/themes/common/logo-1470273192-1725027146-d4ccbc266b0dfc03cd9ab1fea319470f1725027146-480-0.webp"
+                src={STORE_LOGO_URL}
                 alt="Tendencia Shop"
                 width={240}
                 height={64}
@@ -238,6 +241,9 @@ export default function Header() {
                 <div className="px-4 py-2 text-sm text-gray-500">
                   {session.user.name || session.user.email}
                 </div>
+                <Link href="/mis-pedidos" className="header-mobile-menu-link" onClick={() => setIsMenuOpen(false)}>
+                  Mis pedidos
+                </Link>
                 <LogoutButton className="header-mobile-menu-link w-full text-left" />
                 {session.user.role === 'admin' && (
                   <Link href="/admin" className="header-mobile-menu-link" onClick={() => setIsMenuOpen(false)}>
@@ -288,7 +294,7 @@ export default function Header() {
       <div className="md:hidden flex justify-center py-3 bg-white border-b border-gray-100">
         <Link href="/">
           <Image
-            src="https://dcdn-us.mitiendanube.com/stores/005/154/974/themes/common/logo-1470273192-1725027146-d4ccbc266b0dfc03cd9ab1fea319470f1725027146-480-0.webp"
+            src={STORE_LOGO_URL}
             alt="Tendencia Shop"
             width={240}
             height={64}

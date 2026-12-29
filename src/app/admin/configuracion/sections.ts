@@ -49,6 +49,12 @@ export const CONFIG_SECTION_GROUPS: ConfigSectionGroup[] = [
         description: 'Copyright, enlaces legales y textos del pie de la tienda.',
         href: '/admin/configuracion/footer',
       },
+      {
+        slug: 'paginas-legales',
+        label: 'Páginas legales',
+        description: 'Términos y condiciones, privacidad y los datos del titular.',
+        href: '/admin/configuracion/paginas-legales',
+      },
     ],
   },
   {
@@ -93,7 +99,7 @@ export const CONFIG_SECTION_GROUPS: ConfigSectionGroup[] = [
       {
         slug: 'opciones-checkout',
         label: 'Opciones del checkout',
-        description: 'Qué información le pedís a tu cliente durante la compra.',
+        description: 'Qué le pedís a tu cliente y cuánto esperás el pago.',
         href: '/admin/configuracion/opciones-checkout',
       },
       {

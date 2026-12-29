@@ -79,3 +79,10 @@
   .admin-inbox-back { display: inline-block; padding: var(--nimbus-space-2) 0 var(--nimbus-space-4); color: var(--nimbus-primary); }
   .admin-message-buttons .admin-btn { flex: 1 1 100%; justify-content: center; min-height: 44px; }
 }
+
+.admin-inbox-withdrawal {
+  margin: 0 0 var(--nimbus-space-4);
+  padding: var(--nimbus-space-3);
+  border: 1px solid var(--nimbus-warning);
+  border-radius: var(--nimbus-radius-md);
+}

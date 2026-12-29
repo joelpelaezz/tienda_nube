@@ -71,5 +71,5 @@ export function parseExpiryAge(value: string | null): number | null {
   if (value === null) return 30;
   if (!/^[1-9]\d*$/.test(value)) return null;
   const age = Number(value);
-  return Number.isSafeInteger(age) && age >= 30 && age <= 10080 ? age : null;
+  return Number.isSafeInteger(age) && age >= 30 && age <= 11520 ? age : null;
 }

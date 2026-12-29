@@ -13,10 +13,13 @@ import { getSettings } from '@/app/admin/configuracion/actions';
 import { getStorePaymentMethods } from '@/lib/store-payments';
 import { getVariantColorMetadata } from '@/lib/products/variant-color-metadata';
 
-export const metadata: Metadata = {
-  title: 'Productos - Tendencia Shop',
-  description: 'Explorá todos nuestros productos capibara.',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: 'Productos - Tendencia Shop',
+    description: 'Explorá todos nuestros productos capibara.',
+    alternates: { canonical: `${(await getSettings()).publicSiteUrl}/productos` },
+  };
+}
 
 interface CatalogPageProps {
   searchParams: Promise<{

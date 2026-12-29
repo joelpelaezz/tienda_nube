@@ -19,10 +19,13 @@ import { getVariantColorMetadata } from '@/lib/products/variant-color-metadata';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Tendencia Shop - Tu estilo capibara, nuestra tendencia',
-  description: 'Descubrí nuestra colección de productos capibara. Envíos a todo el país.',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: 'Tendencia Shop - Tu estilo capibara, nuestra tendencia',
+    description: 'Descubrí nuestra colección de productos capibara. Envíos a todo el país.',
+    alternates: { canonical: `${(await getSettings()).publicSiteUrl}` },
+  };
+}
 
 async function getVariantCards(productIds: number[]) {
   if (productIds.length === 0) return [];
