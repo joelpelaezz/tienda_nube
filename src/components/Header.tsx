@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { isStaffRole } from '@/lib/permissions';
 import Image from 'next/image';
 import { useSession } from 'next-auth/react';
 import { useCartStore } from '@/lib/store';
@@ -106,7 +107,7 @@ export default function Header() {
                 </span>
                 <Link href="/mis-pedidos" className="hover:underline text-sm">Mis pedidos</Link>
                 <LogoutButton className="hover:underline text-sm" />
-                {session.user.role === 'admin' && (
+                {isStaffRole(session.user.role) && (
                   <Link href="/admin" className="hover:underline text-sm font-semibold">
                     Admin
                   </Link>
@@ -245,7 +246,7 @@ export default function Header() {
                   Mis pedidos
                 </Link>
                 <LogoutButton className="header-mobile-menu-link w-full text-left" />
-                {session.user.role === 'admin' && (
+                {isStaffRole(session.user.role) && (
                   <Link href="/admin" className="header-mobile-menu-link" onClick={() => setIsMenuOpen(false)}>
                     Panel Admin
                   </Link>

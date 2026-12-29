@@ -9,6 +9,7 @@ import { countViews, filterProducts, LISTING_SORTS, LISTING_VIEWS, sortProducts 
 import { loadListing, loadMainImages } from '@/lib/products/listing-data';
 import '../inventario/inventario.css';
 import './productos.css';
+import { requirePagePermission } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +20,7 @@ interface ProductsPageProps {
 }
 
 export default async function AdminProductsPage({ searchParams }: ProductsPageProps) {
+  await requirePagePermission('catalog');
   const params = await searchParams;
   const search = (params.search ?? '').trim();
   const categoryId = Number(params.category) || undefined;

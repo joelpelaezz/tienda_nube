@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useCan } from '@/components/admin/role-context';
 import DeleteProductButton from '@/app/admin/productos/DeleteProductButton';
 import { saveProduct } from '@/app/admin/productos/actions';
 import type { Category } from '@/lib/categories';
@@ -27,6 +28,7 @@ export default function ProductForm({ product, categories, variantTypes, justCre
   justCreated?: boolean;
 }) {
   const router = useRouter();
+  const canDelete = useCan('catalog.delete');
   const formRef = useRef<HTMLFormElement>(null);
   const [saved, setSaved] = useState(product);
   const [types, setTypes] = useState(variantTypes);
@@ -168,7 +170,7 @@ export default function ProductForm({ product, categories, variantTypes, justCre
           {!isNew && <span className={`admin-badge ${saved.isVisible ? 'admin-badge-success' : 'admin-badge-neutral'}`}>{saved.isVisible ? 'Visible' : 'Oculto'}</span>}
         </div>
         <div className="admin-edit-header-actions">
-          {!isNew && <DeleteProductButton productId={saved.id} onDeleting={() => { allowLeave.current = true; }} onError={(form) => showErrors({ form })} />}
+          {!isNew && canDelete && <DeleteProductButton productId={saved.id} onDeleting={() => { allowLeave.current = true; }} onError={(form) => showErrors({ form })} />}
           {!isNew && saved.isVisible && <Link href={`/productos/${saved.slug}`} target="_blank" className="admin-btn admin-btn-secondary admin-btn-sm">Ver en tienda</Link>}
           <button type="submit" className="admin-btn admin-btn-primary admin-btn-sm" disabled={saving || isUploading}>{saveLabel}</button>
         </div>

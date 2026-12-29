@@ -4,6 +4,7 @@ import { db } from '@/lib/db';
 import { communicationEvents, contactMessages, newsletterSubscribers } from '@/drizzle/schema';
 import { isMessageStatus, MESSAGE_STATUS_LABELS } from '@/lib/messages';
 import { formatDateTime } from '@/lib/utils/format';
+import { requirePagePermission } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +27,7 @@ const WHATSAPP_SOURCES: Record<string, string> = {
 };
 
 export default async function CommunicationsPage({ searchParams }: { searchParams: Promise<{ canal?: string }> }) {
+  await requirePagePermission('marketing');
   const { canal } = await searchParams;
   const channel = CHANNELS.find((candidate) => candidate.value === canal)?.value;
   // Older versions also recorded the merchant's own clicks from the admin.

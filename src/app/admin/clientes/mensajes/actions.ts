@@ -4,14 +4,14 @@ import { revalidatePath } from 'next/cache';
 import { and, count, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { contactMessages, customers, orders } from '@/drizzle/schema';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { matchesText } from '@/lib/db-search';
 import { getMessageStatusChange, getMessageStatusesForFilter, isMessageStatus, type MessageFilter, type MessageStatus } from '@/lib/messages';
 
 const PER_PAGE = 30;
 
 export async function getMessages({ filter, search, page }: { filter: MessageFilter; search: string; page: number }) {
-  await requireAdmin();
+  await requirePermission('customers');
   const statuses = getMessageStatusesForFilter(filter);
   const where = and(
     statuses ? inArray(contactMessages.status, statuses) : undefined,
@@ -29,7 +29,7 @@ export async function getMessages({ filter, search, page }: { filter: MessageFil
 }
 
 export async function getMessage(id: number) {
-  await requireAdmin();
+  await requirePermission('customers');
   const [message] = await db.select().from(contactMessages).where(eq(contactMessages.id, id)).limit(1);
   if (!message) return null;
   const email = message.email.toLowerCase();
@@ -43,7 +43,7 @@ export async function getMessage(id: number) {
 }
 
 export async function updateMessageStatus(id: number, status: MessageStatus): Promise<{ ok: true } | { ok: false; error: string }> {
-  await requireAdmin();
+  await requirePermission('customers');
   if (!Number.isInteger(id) || !isMessageStatus(status)) return { ok: false, error: 'Ese estado no es válido.' };
   const [current] = await db.select({ readAt: contactMessages.readAt, repliedAt: contactMessages.repliedAt })
     .from(contactMessages).where(eq(contactMessages.id, id)).limit(1);
@@ -55,7 +55,7 @@ export async function updateMessageStatus(id: number, status: MessageStatus): Pr
 
 /** Opening a message must not undo a reply or an archive made meanwhile, so it only changes new ones. */
 export async function markMessageRead(id: number) {
-  await requireAdmin();
+  await requirePermission('customers');
   if (!Number.isInteger(id)) return;
   await db.update(contactMessages).set({ status: 'read', readAt: new Date() })
     .where(and(eq(contactMessages.id, id), eq(contactMessages.status, 'new')));

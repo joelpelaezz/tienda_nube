@@ -3,6 +3,7 @@ import { formatPrice } from '@/lib/utils/format';
 import CouponForm from './CouponForm';
 import CouponRowActions from './CouponRowActions';
 import { isCouponExpired, isCouponNotStarted } from '@/lib/coupon-validation';
+import { requirePagePermission } from '@/lib/auth';
 
 // C4-TRACE: admin status uses the same inclusive date boundaries as checkout validation.
 
@@ -14,6 +15,7 @@ function toDateInput(value: Date | null) {
 }
 
 export default async function DescuentosPage() {
+  await requirePagePermission('marketing');
   const coupons = await getCoupons();
 
   return (

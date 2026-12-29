@@ -3,11 +3,11 @@ import sharp from 'sharp';
 import { NextRequest, NextResponse } from 'next/server';
 
 vi.mock('@vercel/blob', () => ({ put: vi.fn() }));
-vi.mock('@/lib/auth', () => ({ assertAdminRequest: vi.fn() }));
+vi.mock('@/lib/auth', () => ({ assertPermission: vi.fn() }));
 vi.mock('@/app/admin/configuracion/actions', () => ({ getSettings: vi.fn() }));
 
 import { put } from '@vercel/blob';
-import { assertAdminRequest } from '@/lib/auth';
+import { assertPermission } from '@/lib/auth';
 import { getSettings } from '@/app/admin/configuracion/actions';
 import { POST } from './route';
 
@@ -41,12 +41,12 @@ describe('secure image upload', () => {
         etag: 'test-etag',
       };
     });
-    vi.mocked(assertAdminRequest).mockResolvedValue({ ok: true } as Awaited<ReturnType<typeof assertAdminRequest>>);
+    vi.mocked(assertPermission).mockResolvedValue({ ok: true } as Awaited<ReturnType<typeof assertPermission>>);
     vi.mocked(getSettings).mockResolvedValue({ imageConversionToWebp: false } as Awaited<ReturnType<typeof getSettings>>);
   });
 
   it('checks authorization before parsing the body or touching storage', async () => {
-    vi.mocked(assertAdminRequest).mockResolvedValue({ ok: false, response: NextResponse.json({}, { status: 401 }) });
+    vi.mocked(assertPermission).mockResolvedValue({ ok: false, response: NextResponse.json({}, { status: 401 }) });
     const req = new NextRequest('http://localhost/api/upload', { method: 'POST' });
     const parse = vi.spyOn(req, 'formData');
     expect((await POST(req)).status).toBe(401);

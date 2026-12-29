@@ -4,6 +4,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import type { InventoryProduct, InventoryVariant } from './types';
 import { getStockLevel } from './stock-utils';
+import { useCan } from '@/components/admin/role-context';
 
 interface ProductRowProps {
   product: InventoryProduct;
@@ -15,6 +16,7 @@ interface ProductRowProps {
 
 export default function ProductRow({ product, onEditStock, onViewHistory, onEditProductStock, onViewProductHistory }: ProductRowProps) {
   const hasVariants = product.variants.length > 0;
+  const canEdit = useCan('catalog');
 
   return (
     <tr className="admin-inventory-row">
@@ -26,9 +28,11 @@ export default function ProductRow({ product, onEditStock, onViewHistory, onEdit
             <div className="admin-table-product-img admin-inventory-img-placeholder">📷</div>
           )}
           <div className="admin-inventory-product-copy">
-            <Link href={`/admin/productos/${product.id}`} className="admin-inventory-product-name" title={product.name}>
-              {product.name}
-            </Link>
+            {canEdit ? (
+              <Link href={`/admin/productos/${product.id}`} className="admin-inventory-product-name" title={product.name}>
+                {product.name}
+              </Link>
+            ) : <span className="admin-inventory-product-name" title={product.name}>{product.name}</span>}
             {!product.isVisible && <span className="admin-inventory-hidden-badge">Oculto</span>}
           </div>
         </div>

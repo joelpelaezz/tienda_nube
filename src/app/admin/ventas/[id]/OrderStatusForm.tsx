@@ -1,22 +1,20 @@
 'use client';
 
 import { useState } from 'react';
-import { getStatusLabel, ORDER_STATUSES } from '@/lib/orders/status';
+import { getStatusLabel, type OrderStatus } from '@/lib/orders/status';
 import { updateOrderStatus } from '../actions';
 
 interface OrderStatusFormProps {
   orderId: number;
   currentStatus: string;
+  options: OrderStatus[];
 }
 
-export default function OrderStatusForm({ orderId, currentStatus }: OrderStatusFormProps) {
+export default function OrderStatusForm({ orderId, currentStatus, options }: OrderStatusFormProps) {
   const [status, setStatus] = useState(currentStatus);
   const [loading, setLoading] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
-
-  // The server rejects reopening an order as pending, so do not offer it.
-  const options = ORDER_STATUSES.filter((option) => option !== 'pending' || currentStatus === 'pending');
 
   const handleSave = async () => {
     if (status === currentStatus) return;

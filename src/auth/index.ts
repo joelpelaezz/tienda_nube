@@ -82,8 +82,11 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       // this check have no stamp, so they must log in again.
       if (!token.passwordStamp) return null;
       try {
-        const [current] = await db.select({ password: users.password }).from(users).where(eq(users.id, Number(token.id))).limit(1);
-        return current?.password && getPasswordStamp(current.password) === token.passwordStamp ? token : null;
+        const [current] = await db.select({ password: users.password, role: users.role }).from(users).where(eq(users.id, Number(token.id))).limit(1);
+        if (!current?.password || getPasswordStamp(current.password) !== token.passwordStamp) return null;
+        // C4-TRACE: the saved role wins over the one in the cookie, so giving or taking access works at once.
+        token.role = current.role ?? 'customer';
+        return token;
       } catch (error) {
         // Throwing here would delete the cookie, so a short database failure would log everyone out.
         console.error('Session check error:', error);

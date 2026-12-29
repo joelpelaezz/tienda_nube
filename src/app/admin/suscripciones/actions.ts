@@ -4,15 +4,15 @@ import { revalidatePath } from 'next/cache';
 import { desc, eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { newsletterSubscribers } from '@/drizzle/schema';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 
 export async function getNewsletterSubscribers() {
-  await requireAdmin();
+  await requirePermission('marketing');
   return db.select().from(newsletterSubscribers).orderBy(desc(newsletterSubscribers.createdAt));
 }
 
 export async function updateNewsletterSubscriberStatus(formData: FormData) {
-  await requireAdmin();
+  await requirePermission('marketing');
   const id = Number(formData.get('id'));
   const status = String(formData.get('status') || 'subscribed');
   if (!Number.isInteger(id) || !['subscribed', 'unsubscribed'].includes(status)) return;

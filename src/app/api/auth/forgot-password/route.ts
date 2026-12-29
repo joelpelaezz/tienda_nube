@@ -1,5 +1,5 @@
 import { after, NextResponse } from 'next/server';
-import { and, eq, gt, sql } from 'drizzle-orm';
+import { and, eq, gt, lte, sql } from 'drizzle-orm';
 import { getSettings } from '@/app/admin/configuracion/actions';
 import { users, verificationTokens } from '@/drizzle/schema';
 import { createAttemptLimiter } from '@/lib/account';
@@ -24,6 +24,8 @@ async function sendResetLink(email: string) {
   const [recent] = await db.select({ expires: verificationTokens.expires }).from(verificationTokens).where(and(
     eq(verificationTokens.identifier, identifier),
     gt(verificationTokens.expires, new Date(Date.now() + (RESET_TOKEN_MINUTES - RESET_COOLDOWN_MINUTES) * 60_000)),
+    // A team invitation lasts longer than any reset link and must not block this email.
+    lte(verificationTokens.expires, new Date(Date.now() + RESET_TOKEN_MINUTES * 60_000)),
   )).limit(1);
   if (recent) return;
 

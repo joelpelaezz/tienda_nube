@@ -50,15 +50,19 @@ Pages are mostly server components that query Drizzle directly. Admin mutations 
 
 ### Authorization
 
-`src/lib/auth.ts` has one guard per entry point: `requireAdmin()` for server actions (throws), `assertAdminRequest()` for API routes (returns a response), `requireAdminPage()` for the admin layout (redirects).
+Roles and permissions are defined once in `src/lib/permissions.ts`: `admin`, `moderator` (catalog and stock), `seller` (orders, customers, messages), `warehouse` (packing, shipping, stock) and `customer` (no access). The menu, pages, actions and routes all use those permission names.
 
-The middleware only enforces access on `/admin` pages. Its matcher also lists `/api/admin`, `/api/inventory` and `/api/upload`, but those requests pass straight through, so **every privileged action and route must call its own guard**, before any database access. `src/admin-authorization.test.ts` checks this by calling handlers directly; add new privileged ones there.
+`src/lib/auth.ts` has one guard per entry point: `requirePermission()` for server actions (throws), `assertPermission()` for API routes (returns a response) and `requirePagePermission()` for pages (redirects). `requireStaffPage()` and `assertStaffRequest()` admit the whole team, so what they show must be filtered by role. **Every admin page calls its own guard**: Next.js does not render the layout again between sections.
 
-Roles (`customer` / `admin`) are stored in the JWT at login, so a role change needs a new login. `getSettings()` is deliberately unguarded because the storefront uses it.
+The middleware is only a first filter on `/admin` pages, with the role saved in the cookie. Its matcher also lists `/api/admin`, `/api/inventory` and `/api/upload`, but those requests pass straight through, so **every privileged action and route must call its own guard**, before any database access. `src/admin-authorization.test.ts` calls handlers directly with every role and fails when a page or action has no guard; add new privileged ones there. In the browser, `useCan()` only hides buttons.
+
+`auth()` reads the role from the database on every call, so giving or taking access works at once. `getSettings()` is deliberately unguarded because the storefront uses it.
 
 Customer accounts: the rules for sign-up and for returning to a page after login (`?callbackUrl=`, internal pages only) are in `src/lib/account.ts`. Emails are saved in lowercase and matched ignoring capitals. The sign-up limit lives in memory, so each server instance counts on its own.
 
 Password recovery (`/recuperar` → email → `/restablecer#token=…`) keeps the hash of a one-use token in `verification_tokens`; the rules are in `src/lib/password-reset.ts`. The JWT carries a stamp of the password hash (`src/lib/password-stamp.ts`) that `src/auth/index.ts` compares on every `auth()` call, so changing a password closes the other sessions. The middleware does not check it.
+
+The team is managed in `/admin/usuarios`. Nobody types another person's password: `inviteMember()` sends a 48-hour link to the password recovery page. Inviting an existing customer clears their password on purpose, because sign-up does not prove who owns the email. The link is only shown to the admin when the email fails, and never for an active account. Nobody can change their own access, and `changeTeam()` locks the admin rows so the store always keeps one.
 
 Failed logins are limited per account and connection, per connection, and per account (`src/lib/login-limit.ts`). They are counted in `verification_tokens` under `login:…` identifiers (`src/lib/login-attempts.ts`), so all server instances share the count. Recovering the password clears it.
 

@@ -4,7 +4,7 @@ import { db } from '@/lib/db';
 import { productImages, products, productVariants, productVariantOptions, productStockMovements, stockMovements, variantOptions } from '@/drizzle/schema';
 import { and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { LOW_STOCK_THRESHOLD } from '@/lib/products/listing';
 import type { InventoryProduct, InventoryVariant, InventoryResult, InventoryStatusFilter } from './types';
 
@@ -270,7 +270,7 @@ export async function getInventoryProducts(options: {
   search?: string;
   status?: InventoryStatusFilter;
 } = {}): Promise<InventoryResult> {
-  await requireAdmin();
+  await requirePermission('stock');
   const page = normalizePage(options.page);
   const perPage = PER_PAGE;
   const offset = (page - 1) * perPage;
@@ -306,7 +306,7 @@ export async function getInventoryProducts(options: {
 
 /** `expectedStock` is the amount the admin saw: it prevents overwriting a sale made meanwhile. */
 export async function updateVariantStock(variantId: number, newStock: number, expectedStock?: number) {
-  const admin = await requireAdmin();
+  const admin = await requirePermission('stock');
   return reportStockError(() => saveVariantStock(admin.userId, variantId, newStock, expectedStock));
 }
 
@@ -372,7 +372,7 @@ async function saveVariantStock(userId: unknown, variantId: number, newStock: nu
 }
 
 export async function updateProductStock(productId: number, newStock: number, expectedStock?: number) {
-  const admin = await requireAdmin();
+  const admin = await requirePermission('stock');
   return reportStockError(() => saveProductStock(admin.userId, productId, newStock, expectedStock));
 }
 

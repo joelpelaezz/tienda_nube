@@ -10,7 +10,7 @@ import { adjustProductPrices, type PriceAdjustment } from '@/lib/products/listin
 import { type FormErrors, type ProductInput, type ProductSource, validateProductInput } from '@/lib/products/product-form';
 import { loadProductForm } from '@/lib/products/product-form-data';
 import { slugify } from '@/lib/slug';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 
 export type SaveProductResult =
   | { ok: true; product: ProductSource }
@@ -39,7 +39,7 @@ async function findFreeSlug(tx: Pick<typeof db, 'select'>, name: string) {
  */
 export async function saveProduct(productId: number | null, input: ProductInput): Promise<SaveProductResult> {
   // C4-TRACE: admin-only mutation; the browser validation is only UX.
-  const admin = await requireAdmin();
+  const admin = await requirePermission('catalog');
   const errors = validateProductInput(input);
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
@@ -229,8 +229,8 @@ export type BulkUpdateResult =
 class BulkError extends Error {}
 
 export async function bulkUpdateProducts(productIds: number[], action: BulkProductAction): Promise<BulkUpdateResult> {
-  // C4-TRACE: Bulk product mutations are admin-only and validated before applying.
-  await requireAdmin();
+  // C4-TRACE: deleting cannot be undone, so it needs its own permission.
+  await requirePermission(action.type === 'delete' ? 'catalog.delete' : 'catalog');
 
   const ids = Array.from(new Set(productIds.filter((id) => Number.isInteger(id) && id > 0)));
   if (ids.length === 0 || ids.length > 100) return { ok: false, error: 'Seleccioná entre 1 y 100 productos.' };

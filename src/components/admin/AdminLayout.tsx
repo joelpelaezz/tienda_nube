@@ -5,10 +5,12 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import LogoutButton from '@/components/LogoutButton';
-import { ADMIN_NAV_GROUPS, findActiveNavItem, type AdminNavBadge } from '@/lib/admin/navigation';
+import { findActiveNavItem, getNavGroups, type AdminNavBadge } from '@/lib/admin/navigation';
+import { ROLES, type StaffRole } from '@/lib/permissions';
 import AdminSearch from './AdminSearch';
 import NavIcon from './NavIcon';
 import NotificationBell from './NotificationBell';
+import { RoleProvider, useStaffRole } from './role-context';
 import { useAdminActivity } from './use-admin-activity';
 import { usePopover } from './use-popover';
 
@@ -47,16 +49,17 @@ function Sidebar({ badges, collapsed, mobileOpen, onToggle, onNavigate }: {
 }) {
   const pathname = usePathname();
   const activeHref = findActiveNavItem(pathname)?.href;
+  const role = useStaffRole();
 
   return (
     <aside className={`admin-sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
-      <Link href="/admin/dashboard" className="admin-sidebar-logo" onClick={onNavigate} aria-label="Tendencia Shop, ir al inicio">
+      <Link href="/admin" className="admin-sidebar-logo" onClick={onNavigate} aria-label="Tendencia Shop, ir al inicio">
         <span className="admin-sidebar-logo-mark" aria-hidden="true">T</span>
         <span className="admin-nav-label">Tendencia Shop</span>
       </Link>
 
       <nav className="admin-nav" aria-label="Administración">
-        {ADMIN_NAV_GROUPS.map((group) => (
+        {getNavGroups(role).map((group) => (
           <div key={group.title ?? 'main'} className="admin-nav-group">
             {group.title && <div className="admin-nav-section-title">{group.title}</div>}
             {group.items.map((item) => {
@@ -93,6 +96,7 @@ function Sidebar({ badges, collapsed, mobileOpen, onToggle, onNavigate }: {
 function UserMenu() {
   const { data: session } = useSession();
   const { open, setOpen, ref } = usePopover<HTMLDivElement>();
+  const role = useStaffRole();
   const name = session?.user?.name || session?.user?.email || 'Mi cuenta';
   const initials = name.split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase();
 
@@ -105,6 +109,7 @@ function UserMenu() {
         <div className="admin-user-menu-panel">
           <div className="admin-user-menu-name">{name}</div>
           {session?.user?.email && session.user.email !== name && <div className="admin-user-menu-email">{session.user.email}</div>}
+          <div className="admin-user-menu-email">{ROLES[role].label}</div>
           <LogoutButton className="admin-user-menu-action" />
         </div>
       )}
@@ -112,7 +117,7 @@ function UserMenu() {
   );
 }
 
-export default function AdminLayout({ children }: { children: React.ReactNode }) {
+export default function AdminLayout({ role, children }: { role: StaffRole; children: React.ReactNode }) {
   const pathname = usePathname();
   const { collapsed, toggle } = useCollapsedSidebar();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -127,6 +132,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }, []);
 
   return (
+    <RoleProvider value={role}>
     <div className="admin-app">
       <a href="#admin-content" className="admin-skip-link">Saltar al contenido</a>
       {mobileOpen && <div className="admin-mobile-overlay" onClick={() => setMobileOpen(false)} aria-hidden="true" />}
@@ -158,5 +164,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
       </div>
     </div>
+    </RoleProvider>
   );
 }

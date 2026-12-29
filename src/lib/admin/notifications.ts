@@ -6,10 +6,10 @@ import { formatPrice } from '@/lib/utils/format';
  * when the merchant ships the order, answers the message or restocks the product.
  */
 export const NOTIFICATION_KINDS = [
-  { value: 'pedidos', label: 'Pedidos', icon: 'bag' },
-  { value: 'mensajes', label: 'Mensajes', icon: 'mail' },
-  { value: 'pagos', label: 'Pagos', icon: 'alert' },
-  { value: 'stock', label: 'Stock', icon: 'layers' },
+  { value: 'pedidos', label: 'Pedidos', icon: 'bag', permission: 'orders.view' },
+  { value: 'mensajes', label: 'Mensajes', icon: 'mail', permission: 'customers' },
+  { value: 'pagos', label: 'Pagos', icon: 'alert', permission: 'orders.manage' },
+  { value: 'stock', label: 'Stock', icon: 'layers', permission: 'stock' },
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number]['value'];
 

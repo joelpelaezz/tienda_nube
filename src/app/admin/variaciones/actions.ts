@@ -4,7 +4,7 @@ import { db } from '@/lib/db';
 import { variantOptions, variantTypes } from '@/drizzle/schema';
 import { asc, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 
 export type VariantPresentation = 'text' | 'color' | 'image';
 
@@ -44,7 +44,7 @@ function validateHex(value: string | null | undefined) {
 }
 
 export async function getManagedVariantTypes(): Promise<ManagedVariantType[]> {
-  await requireAdmin();
+  await requirePermission('catalog');
   const [types, options] = await Promise.all([
     db.select().from(variantTypes).orderBy(asc(variantTypes.position), asc(variantTypes.id)),
     db.select().from(variantOptions).orderBy(asc(variantOptions.position), asc(variantOptions.id)),
@@ -61,7 +61,7 @@ export async function getManagedVariantTypes(): Promise<ManagedVariantType[]> {
 }
 
 export async function createManagedVariantType(input: { name: string; presentation: VariantPresentation; kind?: 'system' | 'custom' }) {
-  await requireAdmin();
+  await requirePermission('catalog');
   const name = cleanName(input.name);
   validatePresentation(input.presentation);
   if (!name) throw new Error('Ingresá un nombre para la propiedad.');
@@ -82,7 +82,7 @@ export async function createManagedVariantType(input: { name: string; presentati
 }
 
 export async function updateManagedVariantType(id: number, input: { name: string; presentation: VariantPresentation }) {
-  await requireAdmin();
+  await requirePermission('catalog');
   const name = cleanName(input.name);
   validatePresentation(input.presentation);
   if (!name) throw new Error('Ingresá un nombre para la propiedad.');
@@ -95,13 +95,13 @@ export async function updateManagedVariantType(id: number, input: { name: string
 }
 
 export async function toggleManagedVariantType(id: number, isActive: boolean) {
-  await requireAdmin();
+  await requirePermission('catalog');
   await db.update(variantTypes).set({ isActive }).where(eq(variantTypes.id, id));
   revalidatePath('/admin/variaciones');
 }
 
 export async function createManagedVariantOption(input: { variantTypeId: number; value: string; colorHex?: string; imageUrl?: string }) {
-  await requireAdmin();
+  await requirePermission('catalog');
   const value = cleanName(input.value);
   if (!value) throw new Error('Ingresá un valor.');
   const options = await db.select({ value: variantOptions.value }).from(variantOptions).where(eq(variantOptions.variantTypeId, input.variantTypeId));
@@ -122,7 +122,7 @@ export async function createManagedVariantOption(input: { variantTypeId: number;
 }
 
 export async function updateManagedVariantOption(id: number, input: { value: string; colorHex?: string; imageUrl?: string }) {
-  await requireAdmin();
+  await requirePermission('catalog');
   const value = cleanName(input.value);
   if (!value) throw new Error('Ingresá un valor.');
   const [current] = await db.select().from(variantOptions).where(eq(variantOptions.id, id));
@@ -136,7 +136,7 @@ export async function updateManagedVariantOption(id: number, input: { value: str
 }
 
 export async function toggleManagedVariantOption(id: number, isActive: boolean) {
-  await requireAdmin();
+  await requirePermission('catalog');
   await db.update(variantOptions).set({ isActive }).where(eq(variantOptions.id, id));
   revalidatePath('/admin/variaciones');
 }

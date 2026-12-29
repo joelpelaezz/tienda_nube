@@ -3,10 +3,10 @@ import { desc, eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { productStockMovements } from '@/drizzle/schema';
 import { translateMovementType } from '@/app/admin/inventario/stock-utils';
-import { assertAdminRequest } from '@/lib/auth';
+import { assertPermission } from '@/lib/auth';
 
 export async function GET(request: NextRequest) {
-  const authorization = await assertAdminRequest();
+  const authorization = await assertPermission('stock');
   if (!authorization.ok) return authorization.response;
   try {
     const productId = Number(new URL(request.url).searchParams.get('productId'));

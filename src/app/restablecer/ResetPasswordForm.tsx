@@ -2,9 +2,9 @@
 
 import { type FormEvent, useState } from 'react';
 import Link from 'next/link';
-import { MIN_PASSWORD_LENGTH, getPasswordError } from '@/lib/account';
+import { MIN_PASSWORD_LENGTH, getPasswordError, withCallback } from '@/lib/account';
 
-export default function ResetPasswordForm() {
+export default function ResetPasswordForm({ isInvitation }: { isInvitation: boolean }) {
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [error, setError] = useState('');
@@ -40,6 +40,9 @@ export default function ResetPasswordForm() {
     }
   }
 
+  if (done && isInvitation) {
+    return <p className="auth-notice" role="status">Tu cuenta está lista. <Link href={withCallback('/ingresar', '/admin')}>Entrá a la administración</Link></p>;
+  }
   if (done) {
     return <p className="auth-notice" role="status">Listo, cambiaste tu contraseña. Cerramos tu sesión en todos los dispositivos: ingresá con la nueva.</p>;
   }
