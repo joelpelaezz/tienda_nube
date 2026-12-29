@@ -1304,23 +1304,70 @@ a {
 }
 
 .whatsapp-floating-button {
+  --clearance: 0px; /* Height of the bar fixed at the bottom, if there is one. */
   position: fixed;
   right: 1rem;
-  bottom: 1rem;
-  z-index: 40;
+  bottom: calc(1rem + var(--clearance));
+  z-index: 90; /* Under the open cart and the quick shop. */
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: .5rem;
-  padding: .75rem 1rem;
+  min-width: 56px;
+  height: 56px;
+  padding: 0 1.25rem 0 1rem;
   border-radius: 999px;
   background: var(--color-whatsapp);
   color: #fff;
   font-weight: 700;
   box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  transition: bottom .2s ease;
 }
 
 .whatsapp-floating-button:hover {
+  color: #fff;
   filter: brightness(.94);
+}
+
+.whatsapp-floating-button:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 3px;
+}
+
+@media (max-width: 767.98px) {
+  .whatsapp-floating-button {
+    padding: 0;
+  }
+
+  .whatsapp-floating-label {
+    display: none;
+  }
+
+  body:has(.header-mobile-bottom) .whatsapp-floating-button {
+    --clearance: 60px;
+  }
+}
+
+/* The cookie bar is rendered before the button and covers the bottom of the page. */
+body .cookie-bar ~ .whatsapp-floating-button {
+  --clearance: 72px;
+}
+
+@media (max-width: 600px) {
+  body .cookie-bar ~ .whatsapp-floating-button {
+    --clearance: 132px;
+  }
+}
+
+/* At the end of the page, the legal links stay clear of the button. */
+body:has(.whatsapp-floating-button) .footer-legal {
+  padding-bottom: 88px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .whatsapp-floating-button {
+    transition: none;
+  }
 }
 
 .header-quick-facebook {
