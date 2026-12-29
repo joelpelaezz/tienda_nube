@@ -40,3 +40,8 @@ it('getMessageReply greets by first name and quotes the message', () => {
   expect(reply.subject).toBe('Tu consulta en Mi Tienda');
   expect(reply.body).toBe('Hola Ana:\n\n\n\nMi Tienda\n\nTu mensaje:\n> Hola\n> ¿Hacen envíos?');
 });
+
+it('getMessageReply sends the identification code of a withdrawal request', () => {
+  expect(getMessageReply({ name: 'Ana', message: 'Solicitud de arrepentimiento AR-20261229-ABCDEF\nPedido: TS-1' }, 'Mi Tienda').subject)
+    .toBe('Tu solicitud de arrepentimiento AR-20261229-ABCDEF');
+});

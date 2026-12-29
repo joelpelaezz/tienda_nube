@@ -169,7 +169,7 @@ describe.skipIf(!enabled)('disposable PostgreSQL payment audit', () => {
     const state = await snapshot(orderId, productId);
     expect(state.order.status).toBe('cancelled');
     const [expiredOrder] = await client`select notes from orders where id = ${orderId}`;
-    expect(expiredOrder.notes).toBe(' [EXPIRED:auto-expired after 30 min]');
+    expect(expiredOrder.notes).toBe('[Cancelado automáticamente por falta de pago]');
     expect(state.product).toMatchObject({ stock: 10, reserved_stock: 0 });
     expect(state.movements).toHaveLength(0);
     expect(state.payments[0].reconciliation_reason).toBe('late_or_duplicate');

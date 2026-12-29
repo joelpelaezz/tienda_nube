@@ -3,6 +3,8 @@ import { db } from '@/lib/db';
 import { orders } from '@/drizzle/schema';
 import { and, eq, isNull, or } from 'drizzle-orm';
 import { getCurrentSession } from '@/lib/auth';
+import { getSettings } from '@/app/admin/configuracion/actions';
+import { getPaymentDeadline } from '@/lib/orders/expiry';
 import { parsePositiveId } from '@/lib/payment-security';
 
 const MERCADOPAGO_API = 'https://api.mercadopago.com';
@@ -20,12 +22,18 @@ export async function POST(req: NextRequest) {
     }
 
     // C4-TRACE: one indistinguishable response for absent, unowned, legacy and non-pending orders.
-    const [order] = await db.select({ total: orders.total }).from(orders).where(and(
+    const [order] = await db.select({ total: orders.total, createdAt: orders.createdAt }).from(orders).where(and(
       eq(orders.id, orderId), eq(orders.userId, userId), eq(orders.status, 'pending'),
       // C4-TRACE: an order priced for a transfer cannot be paid through Mercado Pago.
       or(isNull(orders.paymentMethod), eq(orders.paymentMethod, 'mercadopago'))
     )).limit(1);
     if (!order || !Number.isSafeInteger(order.total) || order.total <= 0) {
+      return NextResponse.json({ error: 'Pedido no disponible' }, { status: 404 });
+    }
+
+    // C4-TRACE: Mercado Pago stops taking the payment before the order can expire and release its stock.
+    const deadline = getPaymentDeadline(order.createdAt, (await getSettings()).orderExpiryDays);
+    if (deadline && deadline <= new Date()) {
       return NextResponse.json({ error: 'Pedido no disponible' }, { status: 404 });
     }
 
@@ -47,6 +55,12 @@ export async function POST(req: NextRequest) {
         pending: `${siteUrl}/checkout/gracias`,
       },
       auto_return: 'approved',
+      ...(deadline ? {
+        expires: true,
+        expiration_date_to: deadline.toISOString().replace('Z', '+00:00'),
+        // Cash tickets have their own limit.
+        date_of_expiration: deadline.toISOString().replace('Z', '+00:00'),
+      } : {}),
     };
 
     const response = await fetch(`${MERCADOPAGO_API}/checkout/preferences`, {

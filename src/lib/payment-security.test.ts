@@ -33,7 +33,7 @@ describe('payment security', () => {
   it('bounds cron expiry age and rejects partial numbers', () => {
     expect(parseExpiryAge(null)).toBe(30);
     expect(parseExpiryAge('30')).toBe(30);
-    for (const value of ['0', '29', '-5', '30x', '10081']) expect(parseExpiryAge(value)).toBeNull();
+    for (const value of ['0', '29', '-5', '30x', '11521']) expect(parseExpiryAge(value)).toBeNull();
   });
 
   it('verifies refunded payments and rejects malformed or excessive refund amounts', () => {

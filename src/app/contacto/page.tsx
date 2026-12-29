@@ -8,10 +8,13 @@ import { getSettings } from '@/app/admin/configuracion/actions';
 import ContactForm from '@/components/ContactForm';
 import TrackedWhatsAppLink from '@/components/TrackedWhatsAppLink';
 
-export const metadata: Metadata = {
-  title: 'Contacto - Tendencia Shop',
-  description: 'Contactanos para consultas y pedidos.',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: 'Contacto - Tendencia Shop',
+    description: 'Contactanos para consultas y pedidos.',
+    alternates: { canonical: `${(await getSettings()).publicSiteUrl}/contacto` },
+  };
+}
 
 export default async function ContactPage() {
   const settings = await getSettings();

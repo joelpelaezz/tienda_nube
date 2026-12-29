@@ -5,6 +5,7 @@ import { getMailLink, getWhatsAppLink } from '@/lib/contact-links';
 import {
   getMessageReply, isMessageStatus, MESSAGE_FILTERS, MESSAGE_STATUS_BADGES, MESSAGE_STATUS_LABELS, parseMessageFilter, type MessageStatus,
 } from '@/lib/messages';
+import { getWithdrawalCode } from '@/lib/withdrawal';
 import { formatDateTime, formatRelativeTime } from '@/lib/utils/format';
 import { getMessage, getMessages } from './actions';
 import MessageActions from './MessageActions';
@@ -49,7 +50,7 @@ export default async function MessagesPage({ searchParams }: {
       <div className="admin-page-header">
         <div>
           <h1 className="admin-page-title">Mensajes</h1>
-          <p className="admin-page-subtitle">Consultas que llegan desde el formulario de contacto.</p>
+          <p className="admin-page-subtitle">Consultas del formulario de contacto y pedidos de arrepentimiento.</p>
         </div>
       </div>
 
@@ -135,6 +136,11 @@ export default async function MessagesPage({ searchParams }: {
               )}
               {open.repliedAt && <div><dt>Respondido</dt><dd>{formatDateTime(open.repliedAt)}</dd></div>}
             </dl>
+            {getWithdrawalCode(open.message) && (
+              <p className="admin-inbox-withdrawal">
+                Es un pedido de arrepentimiento. Respondele dentro de las 24 horas con el código <strong>{getWithdrawalCode(open.message)}</strong> y coordiná la devolución sin costo para el cliente.
+              </p>
+            )}
             <p className="admin-inbox-body">{open.message}</p>
             <MessageActions
               key={open.id}
@@ -142,7 +148,7 @@ export default async function MessagesPage({ searchParams }: {
               status={toStatus(open.status)}
               wasReplied={open.repliedAt !== null}
               mailLink={getMailLink(open.email, reply.subject, reply.body)}
-              whatsAppLink={getWhatsAppLink(open.phone, `Hola ${open.name.trim().split(/\s+/)[0]}, te escribimos de ${storeName} por tu consulta.`)}
+              whatsAppLink={getWhatsAppLink(open.phone, `Hola ${open.name.trim().split(/\s+/)[0]}, te escribimos de ${storeName} por ${getWithdrawalCode(open.message) ? `tu solicitud de arrepentimiento ${getWithdrawalCode(open.message)}` : 'tu consulta'}.`)}
             />
           </article>
         ) : (

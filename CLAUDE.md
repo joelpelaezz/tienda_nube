@@ -56,6 +56,12 @@ The middleware only enforces access on `/admin` pages. Its matcher also lists `/
 
 Roles (`customer` / `admin`) are stored in the JWT at login, so a role change needs a new login. `getSettings()` is deliberately unguarded because the storefront uses it.
 
+Customer accounts: the rules for sign-up and for returning to a page after login (`?callbackUrl=`, internal pages only) are in `src/lib/account.ts`. Emails are saved in lowercase and matched ignoring capitals. The sign-up limit lives in memory, so each server instance counts on its own.
+
+Password recovery (`/recuperar` → email → `/restablecer#token=…`) keeps the hash of a one-use token in `verification_tokens`; the rules are in `src/lib/password-reset.ts`. The JWT carries a stamp of the password hash (`src/lib/password-stamp.ts`) that `src/auth/index.ts` compares on every `auth()` call, so changing a password closes the other sessions. The middleware does not check it.
+
+`/mis-pedidos` shows only orders whose `user_id` is the logged-in user, never by email, and answers 404 for any other. What the buyer reads and which payment button appears come from `src/lib/orders/customer-orders.ts`; `getPaymentAction()` must agree with `create-preference`.
+
 ### Money and prices
 
 All amounts are integer cents of ARS; convert to pesos only at the edges (forms, display, Mercado Pago). Always compute prices with `getEffectivePriceCents()` in `src/lib/products/pricing.ts`, which defines the precedence between variant, offer and transfer prices. A null or zero price means "ask for the price", never free: check `isSellablePrice()`.
@@ -74,7 +80,7 @@ Available stock is `stock - reservedStock`. If a product has variants, stock liv
 2. An order leaves `pending` through one of three paths:
    - the Mercado Pago webhook, which confirms it and turns the reservation into a sale
    - `updateOrderStatus` in `src/app/admin/ventas/actions.ts`, which sells or releases the reservation
-   - `POST /api/orders/expire`, which cancels old orders and releases the reservation. It requires `Authorization: Bearer $CRON_SECRET`, and nothing in the repo schedules it.
+   - `POST /api/orders/expire`, which cancels old orders and releases the reservation. Vercel Cron calls it with GET once a day (`vercel.json`; the free plan allows no more) and needs `CRON_SECRET` in Vercel. The waiting time is the `orderExpiryDays` setting (0 = never), and `getPaymentDeadline()` in `src/lib/orders/expiry.ts` gives the same limit to the buyer and to the Mercado Pago preference
 
 These three paths can race, so each one locks or atomically claims the order row, changes stock with conditional updates (`WHERE reserved_stock >= quantity`), and clears `order_items.stock_reserved`. Keep all three consistent when changing any of them. Every change to physical `stock` also adds a row to `stock_movements` (variants) or `product_stock_movements` (simple products).
 
@@ -89,6 +95,12 @@ Status names, badges and the admin work queues ("Por cobrar", "Por empaquetar"�
 Settings are string key/value rows in `settings`, mapped to the typed `StoreSettings` in `src/app/admin/configuracion/actions.ts`. To add one, extend the interface and its default in `getSettings()`; `saveSettings()` derives the snake_case key from the camelCase name. The settings menu is driven by `src/app/admin/configuracion/sections.ts`.
 
 Social profiles are defined once in `src/lib/social.ts` (networks, accepted hosts, link cleanup), which both the settings page and the store use. A network without a configured profile is not shown; never add a fallback link in the code.
+
+### Legal pages and search engines
+
+- `/terminos` and `/privacidad` show the merchant's text or, when the setting is empty, the model in `src/lib/legal.ts`, which is built from store settings. Keep the model true when the store starts saving or sharing other data.
+- `/arrepentimiento` is required by Disposición 954/2025: visible link on the first page, no login, and an identification code in the answer. Requests are saved as contact messages; `getWithdrawalCode()` in `src/lib/withdrawal.ts` tells them apart.
+- Canonical addresses, `sitemap.ts` and `robots.ts` use the `publicSiteUrl` setting, so a wrong address there sends search engines to another site. Product data for Google is built in `src/lib/seo.ts`.
 
 ### Product form
 
@@ -117,7 +129,7 @@ Notifications are not stored: `src/lib/admin/notifications-data.ts` reads them f
 
 - Message statuses and their dates change only through `getMessageStatusChange()` in `src/lib/messages.ts`. A message is marked as read from the browser, never while rendering, because links are prefetched.
 - Customers are matched by email ignoring capitals (`createOrder`, `saveCustomer`, the inbox).
-- The app sends no email: replies open the merchant's own mail or WhatsApp. Build those links with `src/lib/contact-links.ts`, which completes Argentine phone numbers.
+- The only email the app sends is the password recovery one, through Resend (`src/lib/email.ts`). Replies to messages open the merchant's own mail or WhatsApp. Build those links with `src/lib/contact-links.ts`, which completes Argentine phone numbers.
 - Search text with `matchesText()` / `matchesDigits()` (`src/lib/db-search.ts`), and show dates with `formatDate()` / `formatDateTime()`: the server runs in UTC.
 
 ### Admin shell
@@ -126,7 +138,7 @@ The menu and the topbar search are both driven by `src/lib/admin/navigation.ts`.
 
 ## Environment variables
 
-Start from `.env.example`. It does not list `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`, `NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY`, or the Vercel Blob credentials needed for uploads.
+Start from `.env.example`. It does not list `RESEND_API_KEY` and `EMAIL_FROM` (without both, `/recuperar` tells the customer to write to the store), `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`, `NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY`, or the Vercel Blob credentials needed for uploads.
 
 ## Conventions
 

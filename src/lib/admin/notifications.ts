@@ -1,3 +1,4 @@
+import { getWithdrawalCode } from '@/lib/withdrawal';
 import { formatPrice } from '@/lib/utils/format';
 
 /**
@@ -71,7 +72,7 @@ export function buildNotifications(sources: NotificationSources): AdminNotificat
     ...sources.messages.map((message) => ({
       id: `message-${message.id}`,
       kind: 'mensajes' as const,
-      title: `Mensaje de ${message.name}`,
+      title: `${getWithdrawalCode(message.message) ? 'Arrepentimiento' : 'Mensaje'} de ${message.name}`,
       detail: shorten(message.message),
       href: `/admin/clientes/mensajes?mensaje=${message.id}`,
       date: message.date.toISOString(),

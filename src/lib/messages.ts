@@ -1,3 +1,5 @@
+import { getWithdrawalCode } from '@/lib/withdrawal';
+
 export const MESSAGE_STATUSES = ['new', 'read', 'replied', 'archived'] as const;
 export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
 
@@ -51,8 +53,9 @@ export function getMessageStatusChange(current: MessageDates, status: MessageSta
 
 export function getMessageReply({ name, message }: { name: string; message: string }, storeName: string) {
   const quote = message.split(/\r?\n/).map((line) => `> ${line}`).join('\n');
+  const code = getWithdrawalCode(message);
   return {
-    subject: `Tu consulta en ${storeName}`,
+    subject: code ? `Tu solicitud de arrepentimiento ${code}` : `Tu consulta en ${storeName}`,
     body: `Hola ${name.trim().split(/\s+/)[0]}:\n\n\n\n${storeName}\n\nTu mensaje:\n${quote}`,
   };
 }

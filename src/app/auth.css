@@ -39,8 +39,9 @@
 }
 
 .auth-logo {
-  height: 40px;
-  margin-bottom: 20px;
+  width: auto;
+  height: 64px;
+  margin: 0 auto 20px;
 }
 
 .auth-title {
@@ -136,6 +137,28 @@
 .auth-submit:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.auth-forgot {
+  align-self: flex-end;
+  color: var(--auth-primary);
+  font-size: 12px;
+}
+
+.auth-notice {
+  color: var(--auth-text);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.auth-notice p + p {
+  margin-top: 12px;
+}
+
+.auth-forgot:hover,
+.auth-notice a,
+.auth-error a {
+  text-decoration: underline;
 }
 
 /* ─── Footer ─── */

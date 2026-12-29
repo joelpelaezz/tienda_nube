@@ -1,0 +1,42 @@
+.my-orders { max-width: 760px; margin-inline: auto; padding-block: 24px 40px; font-size: 14px; line-height: 1.6; }
+.my-orders-title { margin: 0; font-size: 22px; font-weight: 700; overflow-wrap: anywhere; }
+.my-orders-muted { display: block; color: var(--color-text-secondary); font-size: 13px; }
+
+.my-orders-list { border-top: 1px solid var(--color-border); }
+.my-orders-list li { border-bottom: 1px solid var(--color-border); }
+.my-orders-row { display: grid; grid-template-columns: 1fr auto 120px; align-items: center; gap: 8px 16px; padding: 16px 8px; transition: background 0.2s ease; }
+.my-orders-row:hover { background: var(--color-bg-muted); }
+.my-orders-total { text-align: right; }
+
+.my-orders-status { display: inline-block; justify-self: start; padding: 4px 10px; border-radius: 4px; background: var(--color-primary-light); color: var(--color-primary); font-size: 12px; font-weight: 600; }
+.my-orders-status--pending { background: #fff7ed; color: #9a3412; }
+.my-orders-status--delivered { background: #f0fdf4; color: #166534; }
+.my-orders-status--cancelled { background: var(--color-bg-muted); color: var(--color-text-primary); }
+
+.my-orders-card { margin-top: 24px; padding: 20px; border: 1px solid var(--color-border); border-radius: 8px; }
+.my-orders-card h2 { margin: 0 0 8px; font-size: 16px; font-weight: 700; }
+.my-orders-card p { margin: 12px 0 0; }
+
+.my-orders-progress { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 20px; }
+.my-orders-progress li { padding-top: 8px; border-top: 4px solid var(--color-border); color: var(--color-text-secondary); font-size: 12px; }
+.my-orders-progress .is-done { border-color: var(--color-primary); color: var(--color-text-primary); font-weight: 600; }
+
+.my-orders-items li, .my-orders-amounts > div { display: flex; justify-content: space-between; gap: 16px; }
+.my-orders-items li { padding: 12px 0; border-bottom: 1px solid var(--color-border); }
+.my-orders-items a:hover { color: var(--color-primary); text-decoration: underline; }
+.my-orders-amounts { display: grid; gap: 6px; margin: 16px 0 0; }
+.my-orders-amounts dd { margin: 0; text-align: right; }
+.my-orders-amounts-total { font-size: 16px; font-weight: 700; }
+
+.my-orders-btn { display: inline-block; margin-top: 16px; padding: 12px 24px; border: 0; background: var(--color-primary); color: white; font-size: 13px; font-weight: 700; cursor: pointer; }
+.my-orders-btn:hover { background: var(--color-primary-hover); }
+.my-orders-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.my-orders-error { color: var(--color-danger); }
+.my-orders-empty { padding: 40px 20px; border: 1px solid var(--color-border); border-radius: 8px; text-align: center; }
+.my-orders-help { margin-top: 24px; color: var(--color-text-secondary); }
+.my-orders-help a { text-decoration: underline; }
+
+@media (max-width: 600px) {
+  .my-orders-row { grid-template-columns: 1fr auto; padding-inline: 0; }
+  .my-orders-row > :first-child { grid-column: 1 / -1; }
+}

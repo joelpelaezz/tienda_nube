@@ -179,6 +179,11 @@ export default function Footer() {
       {/* Footer legal */}
       <div className="footer-legal">
         <div className="container">
+          <nav className="footer-legal-links" aria-label="Información legal">
+            <Link href="/arrepentimiento">Botón de arrepentimiento</Link>
+            <Link href="/terminos">Términos y condiciones</Link>
+            <Link href="/privacidad">Política de privacidad</Link>
+          </nav>
           <div className="flex flex-col md:flex-row justify-between items-center gap-4">
             <div className="text-center md:text-left">
               <p className="text-sm text-gray-500">{settings.footerCopyrightText}</p>

@@ -8,9 +8,10 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   try {
     // C4-TRACE: bank details are only given to the buyer of a transfer order, never on this public route.
-    const { bankTransferHolder, bankTransferAlias, bankTransferCbu, ...settings } = await getSettings();
+    // The legal texts are long and only their own pages use them.
+    const { bankTransferHolder, bankTransferAlias, bankTransferCbu, legalTermsText, legalPrivacyText, ...settings } = await getSettings();
     const [paymentMethods, shippingMethods] = await Promise.all([
-      getStorePaymentMethods({ ...settings, bankTransferHolder, bankTransferAlias, bankTransferCbu }),
+      getStorePaymentMethods({ ...settings, bankTransferHolder, bankTransferAlias, bankTransferCbu, legalTermsText, legalPrivacyText }),
       getPublicShippingMethods(),
     ]);
     return NextResponse.json({
