@@ -60,7 +60,9 @@ Customer accounts: the rules for sign-up and for returning to a page after login
 
 Password recovery (`/recuperar` → email → `/restablecer#token=…`) keeps the hash of a one-use token in `verification_tokens`; the rules are in `src/lib/password-reset.ts`. The JWT carries a stamp of the password hash (`src/lib/password-stamp.ts`) that `src/auth/index.ts` compares on every `auth()` call, so changing a password closes the other sessions. The middleware does not check it.
 
-`/mis-pedidos` shows only orders whose `user_id` is the logged-in user, never by email, and answers 404 for any other. What the buyer reads and which payment button appears come from `src/lib/orders/customer-orders.ts`; `getPaymentAction()` must agree with `create-preference`.
+Failed logins are limited per account and connection, per connection, and per account (`src/lib/login-limit.ts`). They are counted in `verification_tokens` under `login:…` identifiers (`src/lib/login-attempts.ts`), so all server instances share the count. Recovering the password clears it.
+
+`/mis-pedidos` shows only orders whose `user_id` is the logged-in user, never by email, and answers 404 for any other. What the buyer reads and which payment button appears come from `src/lib/orders/customer-orders.ts`; `getPaymentAction()` must agree with `/api/mercadopago/create-order`.
 
 ### Money and prices
 
@@ -80,15 +82,20 @@ Available stock is `stock - reservedStock`. If a product has variants, stock liv
 2. An order leaves `pending` through one of three paths:
    - the Mercado Pago webhook, which confirms it and turns the reservation into a sale
    - `updateOrderStatus` in `src/app/admin/ventas/actions.ts`, which sells or releases the reservation
-   - `POST /api/orders/expire`, which cancels old orders and releases the reservation. Vercel Cron calls it with GET once a day (`vercel.json`; the free plan allows no more) and needs `CRON_SECRET` in Vercel. The waiting time is the `orderExpiryDays` setting (0 = never), and `getPaymentDeadline()` in `src/lib/orders/expiry.ts` gives the same limit to the buyer and to the Mercado Pago preference
+   - `POST /api/orders/expire`, which cancels old orders and releases the reservation. Vercel Cron calls it with GET once a day (`vercel.json`; the free plan allows no more) and needs `CRON_SECRET` in Vercel. The waiting time is the `orderExpiryDays` setting (0 = never), and `getPaymentDeadline()` in `src/lib/orders/expiry.ts` gives the same limit to the buyer and to the Mercado Pago order
 
 These three paths can race, so each one locks or atomically claims the order row, changes stock with conditional updates (`WHERE reserved_stock >= quantity`), and clears `order_items.stock_reserved`. Keep all three consistent when changing any of them. Every change to physical `stock` also adds a row to `stock_movements` (variants) or `product_stock_movements` (simple products).
 
 Status names, badges and the admin work queues ("Por cobrar", "Por empaquetar"…) come from `src/lib/orders/status.ts`. `confirmed` means paid, and only `PAID_STATUSES` count as income.
 
-### Mercado Pago webhook
+### Mercado Pago
 
-`src/app/api/mercadopago/webhook/route.ts` uses the helpers in `src/lib/payment-security.ts`. It verifies the signature, takes an advisory lock per payment, then fetches the payment from the provider instead of trusting the notification body. Each payment is recorded once in `order_payments`. Anything unexpected (mismatched amount, chargeback, unknown order) goes to `payment_exceptions` for manual review and still returns 200, while transient failures return 500 so the provider retries.
+Checkout Pro through the Orders API (not preferences). `src/lib/mercadopago.ts` builds the order that is sent and reads the one that comes back; amounts are texts with two decimals there. `POST /api/mercadopago/create-order` returns the address to redirect the buyer to, and the return pages use the `publicSiteUrl` setting. One Mercado Pago order (`ORD…`) is one payment for the store: that ID is saved in `order_payments` and `orders.mp_payment_id`.
+
+- Orders carry no notification address. The webhook must be set in the Mercado Pago panel, with the "Order (Mercado Pago)" event, or orders are never confirmed.
+- The store hides the method until `MERCADOPAGO_ACCESS_TOKEN` and `MERCADOPAGO_WEBHOOK_SECRET` both exist. With test keys, the buyer's email must end in `@testuser.com`.
+
+`src/app/api/mercadopago/webhook/route.ts` uses the helpers in `src/lib/payment-security.ts`. It verifies the signature, takes an advisory lock per payment, then fetches the order from the provider instead of trusting the notification body. Each payment is recorded once in `order_payments`. Anything unexpected (mismatched amount, chargeback, unknown order) goes to `payment_exceptions` for manual review and still returns 200, while transient failures return 500 so the provider retries.
 
 ### Store settings
 
@@ -129,7 +136,7 @@ Notifications are not stored: `src/lib/admin/notifications-data.ts` reads them f
 
 - Message statuses and their dates change only through `getMessageStatusChange()` in `src/lib/messages.ts`. A message is marked as read from the browser, never while rendering, because links are prefetched.
 - Customers are matched by email ignoring capitals (`createOrder`, `saveCustomer`, the inbox).
-- The only email the app sends is the password recovery one, through Resend (`src/lib/email.ts`). Replies to messages open the merchant's own mail or WhatsApp. Build those links with `src/lib/contact-links.ts`, which completes Argentine phone numbers.
+- Emails go through Resend (`src/lib/email.ts`): password recovery and orders. The order texts and the rule for each status are in `src/lib/orders/order-emails.ts`; `queueOrderEmails()` sends them after the answer. Call it from every path that changes an order's status, once the transaction ended. The merchant can turn them off in the checkout options. Replies to messages open the merchant's own mail or WhatsApp. Build those links with `src/lib/contact-links.ts`, which completes Argentine phone numbers.
 - Search text with `matchesText()` / `matchesDigits()` (`src/lib/db-search.ts`), and show dates with `formatDate()` / `formatDateTime()`: the server runs in UTC.
 
 ### Admin shell
@@ -138,7 +145,7 @@ The menu and the topbar search are both driven by `src/lib/admin/navigation.ts`.
 
 ## Environment variables
 
-Start from `.env.example`. It does not list `RESEND_API_KEY` and `EMAIL_FROM` (without both, `/recuperar` tells the customer to write to the store), `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`, `NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY`, or the Vercel Blob credentials needed for uploads.
+Start from `.env.example`. It does not list `RESEND_API_KEY` and `EMAIL_FROM` (without both, `/recuperar` tells the customer to write to the store), `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`, or the Vercel Blob credentials needed for uploads.
 
 ## Conventions
 

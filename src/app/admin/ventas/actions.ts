@@ -5,6 +5,8 @@ import { orderItems, orders, productStockMovements, products, productVariants, s
 import { and, eq, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/lib/auth';
+import { getCustomerEmailEvent } from '@/lib/orders/order-emails';
+import { queueOrderEmails } from '@/lib/orders/send-order-emails';
 
 export async function updateOrderStatus(orderId: number, status: string) {
   await requireAdmin();
@@ -13,11 +15,11 @@ export async function updateOrderStatus(orderId: number, status: string) {
     throw new Error('Pedido o estado inválido.');
   }
 
-  await db.transaction(async (tx) => {
+  const previousStatus = await db.transaction(async (tx) => {
     // C4-TRACE: serialize manual transitions with webhook confirmation and expiry.
     const [order] = await tx.select({ id: orders.id, status: orders.status }).from(orders).where(eq(orders.id, orderId)).for('update').limit(1);
     if (!order) throw new Error('No encontramos el pedido.');
-    if (order.status === status) return;
+    if (order.status === status) return status;
     if (status === 'pending' && order.status !== 'pending') {
       throw new Error('No se puede reabrir como pendiente un pedido que ya avanzó de estado.');
     }
@@ -102,7 +104,9 @@ export async function updateOrderStatus(orderId: number, status: string) {
     }
 
     await tx.update(orders).set({ status, updatedAt: new Date() }).where(eq(orders.id, orderId));
+    return order.status;
   });
+  queueOrderEmails([{ orderId, customer: getCustomerEmailEvent(previousStatus, status) }]);
 
   revalidatePath(`/admin/ventas`);
   revalidatePath(`/admin/ventas/${orderId}`);

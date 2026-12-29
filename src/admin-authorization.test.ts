@@ -29,7 +29,7 @@ import { saveCustomer } from '@/app/admin/clientes/actions';
 import { getNewsletterSubscribers, updateNewsletterSubscriberStatus } from '@/app/admin/suscripciones/actions';
 import { bulkUpdateProducts, saveProduct } from '@/app/admin/productos/actions';
 import { createFormState, toProductInput } from '@/lib/products/product-form';
-import { saveSettings } from '@/app/admin/configuracion/actions';
+import { getMercadoPagoReady, saveSettings } from '@/app/admin/configuracion/actions';
 import { middleware } from '@/middleware';
 
 const request = (path: string, body?: unknown) => new NextRequest(`http://localhost${path}`, body === undefined ? undefined : {
@@ -96,6 +96,14 @@ describe('privileged request and action boundaries', () => {
       expect(vi.mocked(db.select).mock.calls.length + vi.mocked(db.insert).mock.calls.length + vi.mocked(db.update).mock.calls.length).toBeGreaterThan(0);
     });
   }
+  it('payment keys status is only for admins', async () => {
+    for (const [role, status] of [['anonymous', 401], ['customer', 403]] as const) {
+      session(role);
+      await expect(getMercadoPagoReady()).rejects.toMatchObject({ status });
+    }
+    session('admin');
+    expect(typeof await getMercadoPagoReady()).toBe('boolean');
+  });
   it('product save and delete reject anonymous and customer actions before database access', async () => {
     const input = { ...toProductInput(createFormState(null, []), []), name: 'Taza', price: 100 };
     for (const [role, status] of [['anonymous', 401], ['customer', 403]] as const) {

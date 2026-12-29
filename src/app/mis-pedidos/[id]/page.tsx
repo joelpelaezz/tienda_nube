@@ -54,7 +54,7 @@ export default async function MyOrderPage({ params }: { params: Promise<{ id: st
     deadline,
     now: new Date(),
     canTransfer: isActive('transferencia'),
-    canPayOnline: isActive('mercadopago') && Boolean(process.env.MERCADOPAGO_ACCESS_TOKEN),
+    canPayOnline: isActive('mercadopago'),
   });
   const progress = getProgress(order.status);
   const subtotal = items.reduce((total, item) => total + item.unitPrice * item.quantity, 0);

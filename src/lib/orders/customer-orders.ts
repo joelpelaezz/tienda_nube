@@ -23,7 +23,7 @@ export function getProgress(status: string): { label: string; done: boolean }[] 
 
 export type PaymentAction = 'transfer' | 'mercadopago' | 'overdue' | null;
 
-/** What the customer can do to pay. It follows the same rules as the Mercado Pago preference route. */
+/** What the customer can do to pay. It follows the same rules as the route that creates the Mercado Pago order. */
 export function getPaymentAction(
   order: { status: string; paymentMethod: string | null },
   { deadline, now, canTransfer, canPayOnline }: { deadline: Date | null; now: Date; canTransfer: boolean; canPayOnline: boolean },

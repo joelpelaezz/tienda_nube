@@ -5,6 +5,7 @@ import { settings, paymentMethods } from '@/drizzle/schema';
 import { asc, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/lib/auth';
+import { isMercadoPagoConfigured } from '@/lib/mercadopago';
 import { DEFAULT_TRACKING_MESSAGE } from '@/lib/checkout-messages';
 import { getDefaultSiteUrl, normalizeSiteUrl } from '@/lib/site-url';
 import { getAliasError, getCbuError, normalizeCbu } from '@/lib/bank-transfer';
@@ -61,6 +62,9 @@ export interface StoreSettings {
   checkoutTrackingMessage: string;
   /** Days an unpaid order keeps its stock. Zero means it is never cancelled. */
   orderExpiryDays: number;
+  /** Emails about orders: to the customer, and to `storeEmail`. */
+  orderEmailsCustomer: boolean;
+  orderEmailsMerchant: boolean;
   // Legal pages. Empty texts show the ones in src/lib/legal.ts.
   legalName: string;
   legalTaxId: string;
@@ -119,6 +123,8 @@ export async function getSettings(): Promise<StoreSettings> {
     checkoutNoteRequired: map['checkout_note_required'] === 'true',
     checkoutTrackingMessage: map['checkout_tracking_message'] || DEFAULT_TRACKING_MESSAGE,
     orderExpiryDays: parseOrderExpiryDays(map['order_expiry_days']),
+    orderEmailsCustomer: map['order_emails_customer'] !== 'false',
+    orderEmailsMerchant: map['order_emails_merchant'] !== 'false',
     legalName: map['legal_name'] || '',
     legalTaxId: map['legal_tax_id'] || '',
     legalTermsText: map['legal_terms_text'] || '',
@@ -245,6 +251,12 @@ export async function saveHomeCarouselSlides(slides: HomeCarouselSlide[]): Promi
 // ─── Payment Methods ───
 
 export type PaymentMethodRow = typeof paymentMethods.$inferSelect;
+
+/** Whether the server has the Mercado Pago keys, so the page can warn that the method is still hidden. */
+export async function getMercadoPagoReady(): Promise<boolean> {
+  await requireAdmin();
+  return isMercadoPagoConfigured();
+}
 
 export async function getPaymentMethods(): Promise<PaymentMethodRow[]> {
   try {

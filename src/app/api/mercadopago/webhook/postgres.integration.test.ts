@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 const mocked = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('@/lib/db', () => ({ get db() { return mocked.db; } }));
 vi.mock('server-only', () => ({}));
+vi.mock('@/lib/orders/send-order-emails', () => ({ queueOrderEmails: vi.fn() }));
 import { POST } from './route';
 import { expirePendingOrders } from '../../orders/expire/actions';
 
@@ -24,10 +25,10 @@ function deferred() {
 }
 
 function request(id: string) {
-  const hash = createHmac('sha256', 'audit-secret').update(`id:${id};request-id:req;ts:1;`).digest('hex');
+  const hash = createHmac('sha256', 'audit-secret').update(`id:${id.toLowerCase()};request-id:req;ts:1;`).digest('hex');
   return new NextRequest(`http://localhost/api/mercadopago/webhook?data.id=${id}`, {
     method: 'POST', headers: { 'x-signature': `ts=1,v1=${hash}`, 'x-request-id': 'req' },
-    body: JSON.stringify({ type: 'payment', data: { id } }),
+    body: JSON.stringify({ type: 'order', data: { id } }),
   });
 }
 
@@ -38,9 +39,10 @@ async function seed(total = 1000) {
   return { orderId: order.id as number, productId: product.id as number };
 }
 
-function payment(id: string, orderId: number, status = 'approved', total = 10) {
-  return { id, status, external_reference: String(orderId), currency_id: 'ARS', transaction_amount: total,
-    ...(status === 'refunded' ? { transaction_amount_refunded: total } : {}) };
+function payment(id: string, orderId: number, status = 'processed', total = 10) {
+  const amount = total.toFixed(2);
+  return { id, status, status_detail: status === 'processed' ? 'accredited' : status, external_reference: String(orderId), currency: 'ARS', total_amount: amount,
+    transactions: { payments: [{ amount, status: status === 'refunded' ? 'refunded' : 'processed' }] } };
 }
 
 async function snapshot(orderId: number, productId: number) {
@@ -87,14 +89,14 @@ describe.skipIf(!enabled)('disposable PostgreSQL payment audit', () => {
   afterAll(async () => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); if (client) await client.end(); });
 
   it.each([
-    ['duplicate approval', 'approved', 'approved', 'confirmed', null],
-    ['refund then approval', 'refunded', 'approved', 'pending', 'refund'],
-    ['approval then refund', 'approved', 'refunded', 'confirmed', 'refund'],
-    ['chargeback then approval', 'charged_back', 'approved', 'pending', 'chargeback'],
-    ['approval then chargeback', 'approved', 'charged_back', 'confirmed', 'chargeback'],
+    ['duplicate approval', 'processed', 'processed', 'confirmed', null],
+    ['refund then approval', 'refunded', 'processed', 'pending', 'refund'],
+    ['approval then refund', 'processed', 'refunded', 'confirmed', 'refund'],
+    ['chargeback then approval', 'charged_back', 'processed', 'pending', 'chargeback'],
+    ['approval then chargeback', 'processed', 'charged_back', 'confirmed', 'chargeback'],
   ])('serializes %s using a real advisory lock', async (_name, first, second, expectedStatus, reason) => {
     const { orderId, productId } = await seed();
-    const id = String(100000 + orderId);
+    const id = `ORD${100000 + orderId}`;
     const entered = deferred(); const release = deferred();
     const fetchMock = vi.fn().mockImplementationOnce(async () => { entered.resolve(); await release.promise; return { ok: true, json: async () => payment(id, orderId, first) }; })
       .mockImplementationOnce(async () => ({ ok: true, json: async () => payment(id, orderId, second) }));
@@ -121,7 +123,7 @@ describe.skipIf(!enabled)('disposable PostgreSQL payment audit', () => {
 
   it('serializes different payment IDs on the same order row', async () => {
     const { orderId, productId } = await seed();
-    const ids = [String(200000 + orderId * 2), String(200001 + orderId * 2)];
+    const ids = [`ORD${200000 + orderId * 2}`, `ORD${200001 + orderId * 2}`];
     const locked = deferred(); const release = deferred();
     const holder = client.begin(async tx => { await tx`select id from orders where id = ${orderId} for update`; locked.resolve(); await release.promise; });
     await locked.promise;
@@ -145,7 +147,7 @@ describe.skipIf(!enabled)('disposable PostgreSQL payment audit', () => {
   it('serializes expiry and a late approval on the order row', async () => {
     const { orderId, productId } = await seed();
     await client`update orders set created_at = now() - interval '1 hour' where id = ${orderId}`;
-    const id = String(100000 + orderId);
+    const id = `ORD${100000 + orderId}`;
     // Hold the order lock, forcing both real handlers to contend for the same row.
     const locked = deferred(); const release = deferred();
     const holder = client.begin(async tx => { await tx`select id from orders where id = ${orderId} for update`; locked.resolve(); await release.promise; });
@@ -176,7 +178,7 @@ describe.skipIf(!enabled)('disposable PostgreSQL payment audit', () => {
   }, 15000);
 
   it('records an approval arriving after cancellation without consuming stock', async () => {
-    const { orderId, productId } = await seed(); const id = String(100000 + orderId);
+    const { orderId, productId } = await seed(); const id = `ORD${100000 + orderId}`;
     await client`update orders set status = 'cancelled' where id = ${orderId}`;
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => payment(id, orderId) }));
     expect((await POST(request(id))).status).toBe(200);
@@ -188,8 +190,8 @@ describe.skipIf(!enabled)('disposable PostgreSQL payment audit', () => {
   });
 
   it('rejects a zero-total provider payment without fulfilling', async () => {
-    const { orderId, productId } = await seed(0); const id = String(100000 + orderId);
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => payment(id, orderId, 'approved', 0) }));
+    const { orderId, productId } = await seed(0); const id = `ORD${100000 + orderId}`;
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => payment(id, orderId, 'processed', 0) }));
     expect((await POST(request(id))).status).toBe(200);
     const state = await snapshot(orderId, productId);
     expect(state.order.status).toBe('pending'); expect(state.movements).toHaveLength(0);

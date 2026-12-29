@@ -5,13 +5,15 @@ import { orders, orderItems, orderPayments, paymentExceptions } from '@/drizzle/
 
 const mocks = vi.hoisted(() => ({ transaction: vi.fn() }));
 vi.mock('@/lib/db', () => ({ db: mocks }));
+vi.mock('@/lib/orders/send-order-emails', () => ({ queueOrderEmails: vi.fn() }));
 import { POST } from './route';
+import { queueOrderEmails } from '@/lib/orders/send-order-emails';
 
 function request() {
-  const hash = createHmac('sha256', 'secret').update('id:123;request-id:req;ts:1;').digest('hex');
-  return new NextRequest('http://localhost/api/mercadopago/webhook?data.id=123', {
+  const hash = createHmac('sha256', 'secret').update('id:ord123;request-id:req;ts:1;').digest('hex');
+  return new NextRequest('http://localhost/api/mercadopago/webhook?data.id=ORD123', {
     method: 'POST', headers: { 'x-signature': `ts=1,v1=${hash}`, 'x-request-id': 'req' },
-    body: JSON.stringify({ type: 'payment', data: { id: '123' } }),
+    body: JSON.stringify({ type: 'order', data: { id: 'ORD123' } }),
   });
 }
 
@@ -21,9 +23,12 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-const approved = { id: 123, status: 'approved', external_reference: '42', currency_id: 'ARS', transaction_amount: 10 };
-const refunded = { ...approved, status: 'refunded', transaction_amount_refunded: 10 };
-const chargeback = { id: 123, status: 'charged_back' };
+const approved = {
+  id: 'ORD123', status: 'processed', status_detail: 'accredited', external_reference: '42', currency: 'ARS', total_amount: '10.00',
+  transactions: { payments: [{ amount: '10.00', status: 'processed' }] },
+};
+const refunded = { ...approved, status: 'refunded', status_detail: 'refunded' };
+const chargeback = { id: 'ORD123', status: 'charged_back' };
 
 describe('provider payment serialization', () => {
   beforeEach(() => {
@@ -52,9 +57,9 @@ describe('provider payment serialization', () => {
           await previous;
         },
         select: () => ({ from: (table: unknown) => {
-          const rows = () => table === orders ? [{ status: state.status, total: 1000, mpPaymentId: state.status === 'confirmed' ? '123' : null }]
+          const rows = () => table === orders ? [{ status: state.status, total: 1000, mpPaymentId: state.status === 'confirmed' ? 'ORD123' : null }]
             : table === orderPayments ? (state.payment ? [state.payment] : [])
-            : table === paymentExceptions ? state.exceptions.map(() => ({ id: '123' })) : [];
+            : table === paymentExceptions ? state.exceptions.map(() => ({ id: 'ORD123' })) : [];
           return { where: () => ({ limit: async () => rows(), for: async () => rows(), then: (resolve: (value: unknown) => void) => resolve(rows()) }),
             leftJoin: () => ({ where: async () => table === orderItems ? [] : rows() }) };
         } }),
@@ -63,7 +68,7 @@ describe('provider payment serialization', () => {
             if (table === paymentExceptions) { state.exceptions.push(value.reason); return Promise.resolve(); }
             const inserted = !state.payment;
             if (inserted) state.payment = { ...value, id: value.providerPaymentId };
-            return { returning: async () => inserted ? [{ id: '123' }] : [] };
+            return { returning: async () => inserted ? [{ id: 'ORD123' }] : [] };
           },
         }) }),
         update: (table: unknown) => ({ set: (value: any) => ({ where: () => {
@@ -95,6 +100,7 @@ describe('provider payment serialization', () => {
     expect((await b).status).toBe(200);
     expect(state.status).toBe(status);
     expect(state.confirmations).toBe(status === 'confirmed' ? 1 : 0);
+    expect(queueOrderEmails).toHaveBeenCalledTimes(status === 'confirmed' ? 1 : 0);
     expect(reason === 'refund' ? state.payment?.reconciliationReason : state.exceptions).toContain(reason);
   });
 });

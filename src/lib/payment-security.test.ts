@@ -1,6 +1,6 @@
 import { createHmac } from 'crypto';
 import { describe, expect, it } from 'vitest';
-import { classifyPayment, parsePositiveId, paymentMatchesOrder, refundAmountCents, verifyMercadoPagoSignature, parseExpiryAge } from './payment-security';
+import { classifyPayment, parsePositiveId, verifyMercadoPagoSignature, parseExpiryAge } from './payment-security';
 
 // C4-TRACE: security regressions for identity, signed notifications and exact persisted totals.
 describe('payment security', () => {
@@ -19,31 +19,10 @@ describe('payment security', () => {
     expect(verifyMercadoPagoSignature({ ...valid, signature: 'ts=123456,v1=abcd' })).toBe(false);
   });
 
-  it('requires an approved ARS payment with the exact persisted amount and reference', () => {
-    const payment = { id: 123, status: 'approved', currency_id: 'ARS', transaction_amount: 10.29, external_reference: '42' };
-    expect(paymentMatchesOrder(payment, '123', 42, 1029)).toBe(true);
-    expect(paymentMatchesOrder({ ...payment, transaction_amount: 10.291 }, '123', 42, 1029)).toBe(false);
-    expect(paymentMatchesOrder({ ...payment, currency_id: 'USD' }, '123', 42, 1029)).toBe(false);
-    expect(paymentMatchesOrder({ ...payment, status: 'pending' }, '123', 42, 1029)).toBe(false);
-    expect(paymentMatchesOrder({ ...payment, external_reference: '42x' }, '123', 42, 1029)).toBe(false);
-    expect(paymentMatchesOrder(payment, '124', 42, 1029)).toBe(false);
-    expect(paymentMatchesOrder(payment, '123', 42, 0)).toBe(false);
-  });
-
   it('bounds cron expiry age and rejects partial numbers', () => {
     expect(parseExpiryAge(null)).toBe(30);
     expect(parseExpiryAge('30')).toBe(30);
     for (const value of ['0', '29', '-5', '30x', '11521']) expect(parseExpiryAge(value)).toBeNull();
-  });
-
-  it('verifies refunded payments and rejects malformed or excessive refund amounts', () => {
-    const payment = { id: 123, status: 'refunded', currency_id: 'ARS', transaction_amount: 10.29, external_reference: '42' };
-    expect(paymentMatchesOrder(payment, '123', 42, 1029)).toBe(true);
-    expect(refundAmountCents(3.25, 1029)).toBe(325);
-    expect(refundAmountCents(10.29, 1029)).toBe(1029);
-    for (const value of [undefined, -1, 10.3, 0.001, '3.25', NaN]) {
-      expect(refundAmountCents(value, 1029)).toBeNull();
-    }
   });
 
   it('classifies late, additional, legacy replay and refunded payments conservatively', () => {

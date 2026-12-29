@@ -8,15 +8,15 @@ export function isEmailConfigured(): boolean {
   return Boolean(apiKey && from);
 }
 
-export type EmailMessage = { to: string; subject: string; text: string; html: string };
+export type EmailMessage = { to: string; subject: string; text: string; html: string; replyTo?: string };
 
-export async function sendEmail(message: EmailMessage): Promise<void> {
+export async function sendEmail({ replyTo, ...message }: EmailMessage): Promise<void> {
   const { apiKey, from } = getConfig();
   if (!apiKey || !from) throw new Error('Email is not configured');
   const response = await fetch(RESEND_API, {
     method: 'POST',
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from, ...message }),
+    body: JSON.stringify({ from, ...message, ...(replyTo ? { reply_to: replyTo } : {}) }),
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) {

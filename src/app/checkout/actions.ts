@@ -12,6 +12,7 @@ import { requireSellableUnitPrice, validateCouponRecord, type CouponValidationRe
 import { parsePositiveId } from '@/lib/payment-security';
 import { getCheckoutMethods, getCheckoutTotals, type CheckoutPaymentMethod } from '@/lib/checkout-totals';
 import { getStorePaymentMethods } from '@/lib/store-payments';
+import { queueOrderEmails } from '@/lib/orders/send-order-emails';
 
 // C4-TRACE: order totals use sellable DB prices and coupons are revalidated under a transaction row lock.
 
@@ -115,7 +116,10 @@ export async function getCartPrices(items: Array<{ id: number; variantId?: numbe
 
 export async function createOrder(...args: Parameters<typeof placeOrder>) {
   try {
-    return { ok: true as const, ...await placeOrder(...args) };
+    const order = await placeOrder(...args);
+    // A Mercado Pago buyer goes straight to pay; the webhook sends the emails when the payment arrives.
+    if (args[3] !== 'mercadopago') queueOrderEmails([{ orderId: order.orderId, customer: 'received', merchant: 'received' }]);
+    return { ok: true as const, ...order };
   } catch (error) {
     if (error instanceof CheckoutError) return { ok: false as const, error: error.message };
     throw error;
@@ -354,15 +358,19 @@ async function placeOrder(
       }
     }
 
-    await tx.insert(orderItems).values(normalizedCartItems.map((item, index) => ({
-      orderId: order.id,
-      productId: item.id || null,
-      variantId: item.variantId ?? null,
-      stockReserved: dbProducts.find((candidate) => candidate.id === item.id)?.productType !== 'digital',
-      productName: item.name,
-      quantity: item.quantity,
-      unitPrice: unitPrices[index],
-    })));
+    await tx.insert(orderItems).values(normalizedCartItems.map((item, index) => {
+      const product = dbProducts.find((candidate) => candidate.id === item.id)!;
+      return {
+        orderId: order.id,
+        productId: item.id || null,
+        variantId: item.variantId ?? null,
+        stockReserved: product.productType !== 'digital',
+        // C4-TRACE: the name also comes from the database; the browser could send any text.
+        productName: product.name,
+        quantity: item.quantity,
+        unitPrice: unitPrices[index],
+      };
+    }));
 
     return { orderId: order.id, orderNumber, total, subtotal, discount, shippingCost };
   });

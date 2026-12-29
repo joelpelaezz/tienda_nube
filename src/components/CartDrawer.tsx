@@ -1,5 +1,6 @@
 'use client';
 
+import { formatPrice } from '@/lib/utils/format';
 import { useEffect, useState } from 'react';
 import { useCartStore } from '@/lib/store';
 import { getCheckoutTotals } from '@/lib/checkout-totals';
@@ -78,9 +79,6 @@ export default function CartDrawer() {
     return () => controller.abort();
   }, [isOpen, itemIdentity, updateAvailableStock]);
 
-  const formatPrice = (amount: number) => {
-    return `$${(amount / 100).toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
-  };
   const hasUnavailableItems = items.some((item) => (
     item.availableStock != null && (item.availableStock === 0 || item.quantity > item.availableStock)
   ));

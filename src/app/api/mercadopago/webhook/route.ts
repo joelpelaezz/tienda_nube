@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { orders, orderPayments, paymentExceptions, orderItems, products, productStockMovements, productVariants, stockMovements } from '@/drizzle/schema';
 import { eq, and, sql } from 'drizzle-orm';
-import { classifyPayment, parsePositiveId, paymentMatchesOrder, providerStatusDisposition, refundAmountCents, verifyMercadoPagoSignature } from '@/lib/payment-security';
+import { PROVIDER_ORDERS_URL, isProviderOrderId, readProviderOrder } from '@/lib/mercadopago';
+import { queueOrderEmails } from '@/lib/orders/send-order-emails';
+import { classifyPayment, parsePositiveId, verifyMercadoPagoSignature } from '@/lib/payment-security';
 
 class ReservationError extends Error {}
 
@@ -27,27 +29,25 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid notification' }, { status: 400 });
     }
 
-    // Handle different event types
-    if (data.type === 'payment') {
-      const paymentId = queryId!;
-
-      if (!paymentId) {
-        return NextResponse.json({ error: 'Missing payment ID' }, { status: 400 });
-      }
+    // Mercado Pago names this topic in more than one way, so the identifier decides.
+    if (isProviderOrderId(queryId)) {
+      // The store has one Mercado Pago order per payment, so its ID identifies the payment.
+      const paymentId = queryId;
 
       const accessToken = process.env.MERCADOPAGO_ACCESS_TOKEN;
       if (!accessToken) {
         return NextResponse.json({ error: 'MP not configured' }, { status: 500 });
       }
 
-      return await db.transaction(async (tx) => {
+      let confirmedOrderId: number | null = null;
+      const response = await db.transaction(async (tx) => {
       // Serialize all observations of this provider payment, including exceptions.
       // Fetch only after acquiring the lock so a delayed older response cannot overtake
       // a newer one. Hash collisions merely serialize unrelated payments.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'mercadopago:payment:' + paymentId}, 0))`);
       // Bound the time a stalled provider request holds a database connection and lock.
       const paymentRes = await fetch(
-        `https://api.mercadopago.com/v1/payments/${paymentId}`,
+        `${PROVIDER_ORDERS_URL}/${paymentId}`,
         {
           headers: { Authorization: `Bearer ${accessToken}` },
           signal: AbortSignal.timeout(10000),
@@ -59,7 +59,6 @@ export async function POST(req: NextRequest) {
       }
 
       const paymentData = await paymentRes.json();
-      const externalReference = paymentData.external_reference;
       // Persist only the signed ID and fixed reason codes, never raw provider data.
       const recordException = async (reason: string, orderId: number | null = null) => {
         await tx.insert(paymentExceptions).values({ providerPaymentId: paymentId, reason, orderId }).onConflictDoNothing();
@@ -68,20 +67,15 @@ export async function POST(req: NextRequest) {
         await recordException('provider_id_mismatch');
         return NextResponse.json({ received: true });
       }
-      const disposition = providerStatusDisposition(paymentData.status);
-      if (disposition === 'ignore') return NextResponse.json({ received: true });
-      if (disposition !== 'process') {
-        await recordException(disposition === 'chargeback' ? 'chargeback' : 'provider_state');
+      const result = readProviderOrder(paymentData);
+      if (result.kind === 'ignore') return NextResponse.json({ received: true });
+      if (result.kind === 'review') {
+        await recordException(result.reason);
         return NextResponse.json({ received: true });
       }
 
-      if (!externalReference) {
-        await recordException('invalid_reference');
-        return NextResponse.json({ received: true });
-      }
-
-      const orderId = parsePositiveId(externalReference);
-      if (!orderId || typeof externalReference !== 'string') {
+      const orderId = parsePositiveId(result.reference);
+      if (!orderId || typeof result.reference !== 'string') {
         await recordException('invalid_reference');
         return NextResponse.json({ received: true });
       }
@@ -98,12 +92,12 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ received: true });
       }
 
-      if (!paymentMatchesOrder(paymentData, paymentId, orderId, currentOrder.total)) {
+      if (result.amount === null || result.amount <= 0 || result.amount !== currentOrder.total) {
         await recordException('payment_mismatch', orderId);
         return NextResponse.json({ received: true });
       }
-      const refundedAmount = refundAmountCents(paymentData.transaction_amount_refunded ?? (paymentData.status === 'approved' ? 0 : undefined), currentOrder.total);
-      if (refundedAmount === null || (paymentData.status === 'refunded' && refundedAmount === 0)) {
+      const refundedAmount = result.refunded;
+      if (refundedAmount === null) {
         await recordException('invalid_refund', orderId);
         return NextResponse.json({ received: true });
       }
@@ -122,7 +116,7 @@ export async function POST(req: NextRequest) {
           previousPayments.some(payment => payment.id !== paymentId) || priorExceptions.length > 0);
         const [inserted] = await tx.insert(orderPayments).values({
           providerPaymentId: paymentId, orderId, amount: locked.total,
-          refundedAmount, providerStatus: paymentData.status,
+          refundedAmount, providerStatus: result.status,
           reconciliationReason: decision.reconciliationReason,
         }).onConflictDoNothing().returning({ id: orderPayments.providerPaymentId });
 
@@ -132,24 +126,24 @@ export async function POST(req: NextRequest) {
           throw new Error('Provider payment ID already belongs to another order');
         }
         // Replayed older provider responses cannot erase a previously observed refund.
-        if (refundedAmount > record.refundedAmount || (paymentData.status === 'refunded' && record.providerStatus !== 'refunded')) {
+        if (refundedAmount > record.refundedAmount || (result.status === 'refunded' && record.providerStatus !== 'refunded')) {
           await tx.update(orderPayments).set({
             refundedAmount: Math.max(refundedAmount, record.refundedAmount),
-            providerStatus: paymentData.status === 'refunded' ? 'refunded' : record.providerStatus,
+            providerStatus: result.status === 'refunded' ? 'refunded' : record.providerStatus,
             reconciliationReason: 'refund', updatedAt: new Date(),
           }).where(eq(orderPayments.providerPaymentId, paymentId));
         }
-        if (!inserted || !decision.mayFulfill || paymentData.status === 'refunded') return NextResponse.json({ received: true });
+        if (!inserted || !decision.mayFulfill || result.status === 'refunded') return NextResponse.json({ received: true });
 
         // C4-TRACE: roll back fulfillment only when the reservation is inconsistent.
         try {
-        await tx.transaction(async (tx) => {
+        const confirmed = await tx.transaction(async (tx) => {
         const [claimedOrder] = await tx.update(orders)
           .set({ status: 'confirmed', mpPaymentId: String(paymentId) })
           .where(and(eq(orders.id, orderId), eq(orders.status, 'pending'), eq(orders.total, currentOrder.total)))
           .returning({ id: orders.id });
 
-        if (!claimedOrder) return;
+        if (!claimedOrder) return false;
 
         const items = await tx
           .select({
@@ -210,7 +204,9 @@ export async function POST(req: NextRequest) {
           }
           await tx.update(orderItems).set({ stockReserved: false }).where(eq(orderItems.orderId, orderId));
         }
+        return true;
         });
+        if (confirmed) confirmedOrderId = orderId;
         } catch (error) {
           if (!(error instanceof ReservationError)) throw error;
           await tx.update(orderPayments).set({ reconciliationReason: 'reservation_error', updatedAt: new Date() })
@@ -218,6 +214,9 @@ export async function POST(req: NextRequest) {
         }
       return NextResponse.json({ received: true });
       });
+      // Only after the payment is saved, and only by the notification that confirmed it.
+      if (confirmedOrderId) queueOrderEmails([{ orderId: confirmedOrderId, customer: 'paid', merchant: 'paid' }]);
+      return response;
     }
 
     return NextResponse.json({ received: true });
