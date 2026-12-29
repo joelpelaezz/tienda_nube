@@ -2,6 +2,7 @@
 
 import { Fragment, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { useCan } from '@/components/admin/role-context';
 import Link from 'next/link';
 import Image from 'next/image';
 import EditStockModal from '@/app/admin/inventario/EditStockModal';
@@ -23,6 +24,7 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 
 export default function ProductsTable({ products, categories }: { products: Product[]; categories: Array<{ id: number; name: string }> }) {
   const router = useRouter();
+  const canDelete = useCan('catalog.delete');
   const [isPending, startTransition] = useTransition();
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [open, setOpen] = useState<Set<number>>(new Set());
@@ -103,7 +105,7 @@ export default function ProductsTable({ products, categories }: { products: Prod
             ))}
             <button type="button" className="admin-btn admin-btn-secondary admin-btn-sm" disabled={isPending} onClick={() => runOnSelection({ type: 'visibility', isVisible: true })}>Mostrar</button>
             <button type="button" className="admin-btn admin-btn-secondary admin-btn-sm" disabled={isPending} onClick={() => runOnSelection({ type: 'visibility', isVisible: false })}>Ocultar</button>
-            <button type="button" className="admin-btn admin-btn-secondary admin-btn-sm admin-btn-danger-text" onClick={() => { setError(''); setDialog('delete'); }}>Eliminar</button>
+            {canDelete && <button type="button" className="admin-btn admin-btn-secondary admin-btn-sm admin-btn-danger-text" onClick={() => { setError(''); setDialog('delete'); }}>Eliminar</button>}
             <button type="button" className="admin-btn admin-btn-ghost admin-btn-sm" onClick={() => setSelected(new Set())}>Cancelar</button>
           </div>
         </div>

@@ -6,6 +6,7 @@ import ListPagination from '@/components/admin/ListPagination';
 import { CUSTOMER_SEGMENTS, CUSTOMER_SORTS, getInitials, parseCustomerFilters, type CustomerFilters } from '@/lib/customers';
 import { formatDate, formatPrice } from '@/lib/utils/format';
 import { CUSTOMERS_PER_PAGE, getCustomers } from './customers-data';
+import { requirePagePermission } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +22,7 @@ function buildUrl({ page, search, segment, sort }: CustomerFilters) {
 export default async function CustomersPage({ searchParams }: {
   searchParams: Promise<{ page?: string; search?: string; segment?: string; sort?: string }>;
 }) {
+  await requirePagePermission('customers');
   const filters = parseCustomerFilters(await searchParams);
   const [{ rows, counts, total }, settings] = await Promise.all([getCustomers(filters), getSettings()]);
   const storeName = settings.storeName || 'Tendencia Shop';

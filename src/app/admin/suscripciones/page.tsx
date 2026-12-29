@@ -1,5 +1,6 @@
 import { getNewsletterSubscribers, updateNewsletterSubscriberStatus } from './actions';
 import { formatDateTime } from '@/lib/utils/format';
+import { requirePagePermission } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,6 +10,7 @@ const STATUS_LABELS = {
 } as const;
 
 export default async function SuscripcionesPage() {
+  await requirePagePermission('marketing');
   const subscribers = await getNewsletterSubscribers();
   const activeCount = subscribers.filter((subscriber) => subscriber.status === 'subscribed').length;
 

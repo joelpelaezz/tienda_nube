@@ -4,9 +4,18 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { searchNavigation } from '@/lib/admin/navigation';
 import NavIcon from './NavIcon';
+import { can, type Permission } from '@/lib/permissions';
+import { useStaffRole } from './role-context';
+
+const SEARCHES: { label: string; path: string; permission: Permission }[] = [
+  { label: 'productos', path: '/admin/productos', permission: 'catalog' },
+  { label: 'ventas', path: '/admin/ventas', permission: 'orders.view' },
+  { label: 'clientes', path: '/admin/clientes', permission: 'customers' },
+];
 
 export default function AdminSearch() {
   const router = useRouter();
+  const role = useStaffRole();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
@@ -28,10 +37,9 @@ export default function AdminSearch() {
   const encoded = encodeURIComponent(term);
   const options = term
     ? [
-        ...searchNavigation(term).slice(0, 5).map((section) => ({ ...section, hint: 'Ir a la sección' })),
-        { label: `“${term}” en productos`, href: `/admin/productos?search=${encoded}`, hint: 'Buscar' },
-        { label: `“${term}” en ventas`, href: `/admin/ventas?search=${encoded}`, hint: 'Buscar' },
-        { label: `“${term}” en clientes`, href: `/admin/clientes?search=${encoded}`, hint: 'Buscar' },
+        ...searchNavigation(term, role).slice(0, 5).map((section) => ({ ...section, hint: 'Ir a la sección' })),
+        ...SEARCHES.filter(({ permission }) => can(role, permission))
+          .map(({ label, path }) => ({ label: `“${term}” en ${label}`, href: `${path}?search=${encoded}`, hint: 'Buscar' })),
       ]
     : [];
   const expanded = open && options.length > 0;

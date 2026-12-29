@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { variantTypes, variantOptions } from '@/drizzle/schema';
 import { eq, asc } from 'drizzle-orm';
-import { assertAdminRequest } from '@/lib/auth';
+import { assertPermission } from '@/lib/auth';
 
 export async function GET() {
   const types = await db
@@ -29,7 +29,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   // C4-TRACE: Phase 1 — only authenticated admins can create variant types/values.
-  const guard = await assertAdminRequest();
+  const guard = await assertPermission('catalog');
   if (!guard.ok) return guard.response;
 
   try {

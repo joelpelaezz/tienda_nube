@@ -10,10 +10,12 @@ import { isMessageStatus, MESSAGE_STATUS_BADGES, MESSAGE_STATUS_LABELS } from '@
 import { getStatusBadgeClass, getStatusLabel, isOrderStatus, PAID_STATUSES } from '@/lib/orders/status';
 import { formatDate, formatPrice } from '@/lib/utils/format';
 import EditCustomer from './EditCustomer';
+import { requirePagePermission } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 export default async function CustomerDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  await requirePagePermission('customers');
   const customerId = Number((await params).id);
   if (!Number.isSafeInteger(customerId) || customerId < 1) notFound();
 

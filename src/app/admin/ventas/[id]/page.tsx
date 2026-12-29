@@ -9,6 +9,8 @@ import { formatDateTime, formatPrice } from '@/lib/utils/format';
 import { PAYMENT_METHOD_LABELS, isCheckoutPaymentMethod } from '@/lib/checkout-totals';
 import OrderStatusForm from './OrderStatusForm';
 import PrintButton from './PrintButton';
+import { can, getOrderStatusOptions } from '@/lib/permissions';
+import { requirePagePermission } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +19,7 @@ interface OrderDetailPageProps {
 }
 
 export default async function OrderDetailPage({ params }: OrderDetailPageProps) {
+  const { role } = await requirePagePermission('orders.view');
   const orderId = parseInt((await params).id);
   if (isNaN(orderId)) notFound();
 
@@ -55,6 +58,7 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
     }
   }
 
+  const statusOptions = getOrderStatusOptions(role, order.status);
   const subtotal = items.reduce((sum, i) => sum + (i.unitPrice * i.quantity), 0);
 
   return (
@@ -151,9 +155,11 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
                 </div>
                 <div>
                   <div className="admin-detail-customer-name">
-                    <Link href={`/admin/clientes/${customer.id}`} className="admin-productos-product-link">
-                      {customer.firstName} {customer.lastName}
-                    </Link>
+                    {can(role, 'customers') ? (
+                      <Link href={`/admin/clientes/${customer.id}`} className="admin-productos-product-link">
+                        {customer.firstName} {customer.lastName}
+                      </Link>
+                    ) : `${customer.firstName} ${customer.lastName}`}
                   </div>
                   <div className="admin-detail-customer-email">{customer.email || 'Sin email'}</div>
                 </div>
@@ -167,7 +173,7 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
           <div className="admin-card">
             <h3 className="admin-detail-section-title">Pago</h3>
             {/* C4-TRACE: surface provider exceptions without changing fulfillment. */}
-            {payments.filter(p => p.reconciliationReason).map(p => (
+            {can(role, 'orders.manage') && payments.filter(p => p.reconciliationReason).map(p => (
               <div key={p.providerPaymentId} role="alert" style={{ padding: '12px', marginBottom: '12px', background: '#fff3cd', color: '#664d03' }}>
                 <strong>Requiere conciliación:</strong> {p.reconciliationReason === 'refund' ? 'reintegro informado por Mercado Pago' : p.reconciliationReason === 'reservation_error' ? 'reserva inconsistente' : 'pago tardío o adicional'}.
                 {' '}Pago {p.providerPaymentId}; reintegrado ${(p.refundedAmount / 100).toFixed(2)}. Revisá el pedido manualmente.
@@ -185,10 +191,12 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
                 {getStatusLabel(order.status)}
               </span>
             </div>
-            {order.paymentMethod === 'transferencia' && order.status === 'pending' && (
+            {order.paymentMethod === 'transferencia' && order.status === 'pending' && can(role, 'orders.manage') && (
               <p className="admin-field-help">Cuando veas {formatPrice(order.total)} en tu cuenta, pasá el pedido a Pagado.</p>
             )}
-            <OrderStatusForm orderId={order.id} currentStatus={order.status} />
+            {statusOptions.length > 0
+              ? <OrderStatusForm orderId={order.id} currentStatus={order.status} options={statusOptions} />
+              : <p className="admin-field-help">{order.status === 'pending' ? 'Todavía no está pagado: esperá a que lo confirme ventas.' : 'Tu rol no puede cambiar este pedido.'}</p>}
           </div>
 
           {/* Dates */}

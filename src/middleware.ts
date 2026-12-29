@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { getToken } from 'next-auth/jwt';
+import { isStaffRole } from './lib/permissions';
 
 // This middleware runs at the edge, so we use relative imports
 // and check for auth without importing the full auth config
@@ -14,6 +15,7 @@ export async function middleware(req: NextRequest) {
 
   // C4-TRACE: authenticate every admin page request before any route segment
   // renders; cookie presence alone does not establish identity or role.
+  // This is only a first filter, with the role saved in the cookie: each page checks its own permission.
   if (isAdminRoute) {
     const secret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
     let token = null;
@@ -31,7 +33,7 @@ export async function middleware(req: NextRequest) {
       loginUrl.searchParams.set('callbackUrl', pathname);
       return NextResponse.redirect(loginUrl);
     }
-    if (token.role !== 'admin') return NextResponse.redirect(new URL('/', req.nextUrl.origin));
+    if (!isStaffRole(token.role)) return NextResponse.redirect(new URL('/', req.nextUrl.origin));
     return NextResponse.next();
   }
 

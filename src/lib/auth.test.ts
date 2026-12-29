@@ -6,20 +6,30 @@ vi.mock('@/auth', () => ({ auth: vi.fn() }));
 vi.mock('next/navigation', () => ({ redirect: (url: string) => { throw new Error(`redirect:${url}`); } }));
 
 import { auth } from '@/auth';
-import { requireAdminPage } from './auth';
+import { requirePagePermission, requireStaffPage } from './auth';
+
+const login = (role: string | null) => vi.mocked(auth).mockResolvedValue((role === null ? null : { user: { id: '1', role } }) as never);
 
 describe('admin page session guard', () => {
   beforeEach(() => vi.resetAllMocks());
 
-  it('redirects missing sessions and customers to separate public routes', async () => {
-    vi.mocked(auth).mockResolvedValueOnce(null as never);
-    await expect(requireAdminPage()).rejects.toThrow('redirect:/ingresar');
-    vi.mocked(auth).mockResolvedValueOnce({ user: { id: '2', role: 'customer' } } as never);
-    await expect(requireAdminPage()).rejects.toThrow('redirect:/');
+  it('sends anonymous users to login and customers to the store', async () => {
+    login(null);
+    await expect(requireStaffPage()).rejects.toThrow('redirect:/ingresar?callbackUrl=/admin');
+    for (const role of ['customer', 'root']) {
+      login(role);
+      await expect(requireStaffPage()).rejects.toThrow(/^redirect:\/$/);
+      await expect(requirePagePermission('orders.view')).rejects.toThrow(/^redirect:\/$/);
+    }
   });
 
-  it('accepts a verified admin session', async () => {
-    vi.mocked(auth).mockResolvedValueOnce({ user: { id: '1', role: 'admin' } } as never);
-    await expect(requireAdminPage()).resolves.toEqual({ userId: '1', role: 'admin' });
+  it('accepts the role that has the permission and sends the others to their own section', async () => {
+    login('admin');
+    await expect(requirePagePermission('reports')).resolves.toEqual({ userId: '1', role: 'admin' });
+    login('moderator');
+    await expect(requirePagePermission('catalog')).resolves.toEqual({ userId: '1', role: 'moderator' });
+    await expect(requirePagePermission('orders.view')).rejects.toThrow('redirect:/admin/productos');
+    login('seller');
+    await expect(requirePagePermission('team')).rejects.toThrow('redirect:/admin/ventas');
   });
 });

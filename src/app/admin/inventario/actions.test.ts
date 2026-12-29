@@ -7,7 +7,7 @@ const { db, requireAdmin, revalidatePath } = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/db', () => ({ db }));
-vi.mock('@/lib/auth', () => ({ requireAdmin }));
+vi.mock('@/lib/auth', () => ({ requirePermission: requireAdmin }));
 vi.mock('next/cache', () => ({ revalidatePath }));
 
 import { updateProductStock, updateVariantStock } from './actions';

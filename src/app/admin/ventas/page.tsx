@@ -6,6 +6,8 @@ import { countQueues, getStatusBadgeClass, getStatusesForFilter, getStatusLabel,
 import { PAYMENT_METHOD_LABELS, isCheckoutPaymentMethod } from '@/lib/checkout-totals';
 import { getPaymentIssueLabel } from '@/lib/admin/notifications';
 import { formatDate, formatPrice } from '@/lib/utils/format';
+import { requirePagePermission } from '@/lib/auth';
+import { can } from '@/lib/permissions';
 
 export const dynamic = 'force-dynamic';
 
@@ -83,6 +85,7 @@ function buildUrl(overrides: Record<string, string | undefined>) {
 }
 
 export default async function VentasPage({ searchParams: searchParamsPromise }: VentasPageProps) {
+  const { role } = await requirePagePermission('orders.view');
   const searchParams = await searchParamsPromise;
   const page = parseInt(searchParams.page || '1');
   const perPage = 20;
@@ -107,7 +110,7 @@ export default async function VentasPage({ searchParams: searchParamsPromise }: 
   return (
     <div>
       {/* C4-TRACE: exceptions are discoverable independently of order filters. */}
-      {(paymentAlerts.length > 0 || providerAlerts.length > 0) && <div role="alert" className="admin-card">
+      {can(role, 'orders.manage') && (paymentAlerts.length > 0 || providerAlerts.length > 0) && <div role="alert" className="admin-card">
         <strong>Pagos que requieren conciliación ({paymentAlerts.length + providerAlerts.length})</strong>
         {paymentAlerts.map(alert => <div key={alert.paymentId}>
           <Link href={`/admin/ventas/${alert.orderId}`}>{alert.orderNumber}</Link> — pago {alert.paymentId}: {getPaymentIssueLabel(alert.reason)}

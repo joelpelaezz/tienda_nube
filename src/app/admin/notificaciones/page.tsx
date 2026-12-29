@@ -2,18 +2,22 @@ import Link from 'next/link';
 import NotificationList from '@/components/admin/NotificationList';
 import { NOTIFICATION_KINDS } from '@/lib/admin/notifications';
 import { getNotifications, NOTIFICATIONS_PER_KIND, PAYMENT_ISSUE_DAYS } from '@/lib/admin/notifications-data';
+import { requireStaffPage } from '@/lib/auth';
+import { can } from '@/lib/permissions';
 import MarkSeen from './MarkSeen';
 
 export const dynamic = 'force-dynamic';
 
 export default async function NotificationsPage({ searchParams }: { searchParams: Promise<{ tipo?: string }> }) {
+  const { role } = await requireStaffPage();
   const { tipo } = await searchParams;
-  const kind = NOTIFICATION_KINDS.find((candidate) => candidate.value === tipo)?.value;
-  const all = await getNotifications();
+  const kinds = NOTIFICATION_KINDS.filter(({ permission }) => can(role, permission));
+  const kind = kinds.find((candidate) => candidate.value === tipo)?.value;
+  const all = await getNotifications(role);
   const items = kind ? all.filter((item) => item.kind === kind) : all;
   const tabs = [
     { label: 'Todas', value: undefined, count: all.length },
-    ...NOTIFICATION_KINDS.map(({ label, value }) => ({ label, value, count: all.filter((item) => item.kind === value).length })),
+    ...kinds.map(({ label, value }) => ({ label, value, count: all.filter((item) => item.kind === value).length })),
   ];
 
   return (
@@ -44,7 +48,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
         <div className="admin-empty-state">
           <h2 className="admin-empty-state-title">Estás al día</h2>
           <p className="admin-empty-state-text">
-            {kind ? 'No hay nada pendiente de este tipo.' : 'Cuando entre un pedido, llegue un mensaje o se agote un producto, lo vas a ver acá.'}
+            {kind ? 'No hay nada pendiente de este tipo.' : 'Cuando haya algo para hacer, lo vas a ver acá.'}
           </p>
         </div>
       ) : (

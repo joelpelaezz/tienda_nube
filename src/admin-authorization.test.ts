@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
@@ -7,7 +9,7 @@ vi.mock('@/auth', () => ({ auth: vi.fn() }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('@/lib/db', () => {
   const query: Record<string, unknown> = {};
-  for (const method of ['from', 'where', 'orderBy', 'innerJoin', 'leftJoin', 'groupBy', 'returning', 'limit', 'offset', 'values', 'set', 'onConflictDoNothing', 'onConflictDoUpdate']) {
+  for (const method of ['from', 'where', 'orderBy', 'innerJoin', 'leftJoin', 'groupBy', 'for', 'returning', 'limit', 'offset', 'values', 'set', 'onConflictDoNothing', 'onConflictDoUpdate']) {
     query[method] = vi.fn(() => query);
   }
   query.then = (resolve: (rows: unknown[]) => unknown) => Promise.resolve([]).then(resolve);
@@ -31,16 +33,22 @@ import { bulkUpdateProducts, saveProduct } from '@/app/admin/productos/actions';
 import { createFormState, toProductInput } from '@/lib/products/product-form';
 import { getMercadoPagoReady, saveSettings } from '@/app/admin/configuracion/actions';
 import { middleware } from '@/middleware';
+import { POST as upload } from '@/app/api/upload/route';
+import { updateOrderStatus } from '@/app/admin/ventas/actions';
+import { deleteCategory } from '@/app/admin/categorias/actions';
+import { changeMemberRole, inviteMember, removeMember, resendInvitation } from '@/app/admin/usuarios/actions';
+import { can, STAFF_ROLES, type Permission, type Role } from '@/lib/permissions';
 
 const request = (path: string, body?: unknown) => new NextRequest(`http://localhost${path}`, body === undefined ? undefined : {
   method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
 });
 const routes = [
-  ['inventory', () => inventory(request('/api/inventory'))],
-  ['product history', () => productHistory(request('/api/inventory/product-history?productId=1'))],
-  ['variant history', () => variantHistory(request('/api/inventory/1/history'), { params: Promise.resolve({ variantId: '1' }) })],
-  ['navigation stats', () => navigation()],
-  ['stock mutation', () => stock(request('/api/inventory/stock', { variantId: 0, newStock: 1 }))],
+  ['inventory', 'stock', () => inventory(request('/api/inventory'))],
+  ['product history', 'stock', () => productHistory(request('/api/inventory/product-history?productId=1'))],
+  ['variant history', 'stock', () => variantHistory(request('/api/inventory/1/history'), { params: Promise.resolve({ variantId: '1' }) })],
+  ['navigation stats', null, () => navigation()],
+  ['stock mutation', 'stock', () => stock(request('/api/inventory/stock', { variantId: 0, newStock: 1 }))],
+  ['image upload', 'catalog', () => upload(request('/api/upload', {}))],
 ] as const;
 
 const form = () => {
@@ -49,50 +57,60 @@ const form = () => {
   return data;
 };
 const actions = [
-  ['settings save', () => saveSettings({ instagramUrl: '@mitienda' })],
-  ['inventory read', () => getInventoryProducts()],
-  ['shipping read', () => getShippingConfiguration()],
-  ['shipping create', () => createShippingMethod(form())],
-  ['shipping update', () => updateShippingMethod(form())],
-  ['shipping rule', () => saveShippingRule(form())],
-  ['messages read', () => getMessages({ filter: 'todos', search: '', page: 1 })],
-  ['message detail', () => getMessage(1)],
-  ['message opened', () => markMessageRead(1)],
-  ['message update', () => updateMessageStatus(1, 'replied')],
-  ['customer update', () => saveCustomer(1, { firstName: 'Ana', lastName: 'Paz', email: 'ana@mail.com', phone: '', dni: '' })],
-  ['subscriptions read', () => getNewsletterSubscribers()],
-  ['subscription update', () => updateNewsletterSubscriberStatus(form())],
+  ['settings save', 'settings', () => saveSettings({ instagramUrl: '@mitienda' })],
+  ['inventory read', 'stock', () => getInventoryProducts()],
+  ['shipping read', 'settings', () => getShippingConfiguration()],
+  ['shipping create', 'settings', () => createShippingMethod(form())],
+  ['shipping update', 'settings', () => updateShippingMethod(form())],
+  ['shipping rule', 'settings', () => saveShippingRule(form())],
+  ['messages read', 'customers', () => getMessages({ filter: 'todos', search: '', page: 1 })],
+  ['message detail', 'customers', () => getMessage(1)],
+  ['message opened', 'customers', () => markMessageRead(1)],
+  ['message update', 'customers', () => updateMessageStatus(1, 'replied')],
+  ['customer update', 'customers', () => saveCustomer(1, { firstName: 'Ana', lastName: 'Paz', email: 'ana@mail.com', phone: '', dni: '' })],
+  ['subscriptions read', 'marketing', () => getNewsletterSubscribers()],
+  ['subscription update', 'marketing', () => updateNewsletterSubscriberStatus(form())],
 ] as const;
 
-function session(role: 'anonymous' | 'customer' | 'admin') {
+function session(role: 'anonymous' | Role) {
   vi.mocked(auth).mockResolvedValue((role === 'anonymous' ? null : { user: { id: '1', role } }) as never);
 }
 
+const admitted = (permission: Permission | null) => STAFF_ROLES.filter((role) => permission === null || can(role, permission));
+const refused = (permission: Permission | null) => [
+  ['anonymous', 401] as const,
+  ...(['customer', ...STAFF_ROLES] as const).filter((role) => role === 'customer' || !(admitted(permission) as string[]).includes(role)).map((role) => [role, 403] as const),
+];
+
 describe('privileged request and action boundaries', () => {
   beforeEach(() => vi.clearAllMocks());
-  for (const [name, invoke] of routes) {
-    it(`${name} rejects anonymous and customer requests before database access and admits admins`, async () => {
-      for (const [role, status] of [['anonymous', 401], ['customer', 403]] as const) {
+  for (const [name, permission, invoke] of routes) {
+    it(`${name} only admits the roles with its permission, before database access`, async () => {
+      for (const [role, status] of refused(permission)) {
         session(role);
         expect((await invoke()).status).toBe(status);
         expect(db.select).not.toHaveBeenCalled();
         expect(db.update).not.toHaveBeenCalled();
       }
-      session('admin');
-      expect((await invoke()).status).toBe(name === 'stock mutation' ? 400 : 200);
+      for (const role of admitted(permission)) {
+        session(role);
+        expect([200, 400], role).toContain((await invoke()).status);
+      }
     });
   }
-  for (const [name, invoke] of actions) {
-    it(`${name} rejects anonymous and customer actions and admits admins`, async () => {
-      for (const [role, status] of [['anonymous', 401], ['customer', 403]] as const) {
+  for (const [name, permission, invoke] of actions) {
+    it(`${name} only admits the roles with its permission, before database access`, async () => {
+      for (const [role, status] of refused(permission)) {
         session(role);
         await expect(invoke()).rejects.toMatchObject({ status });
         expect(db.select).not.toHaveBeenCalled();
         expect(db.insert).not.toHaveBeenCalled();
         expect(db.update).not.toHaveBeenCalled();
       }
-      session('admin');
-      await invoke();
+      for (const role of admitted(permission)) {
+        session(role);
+        await invoke();
+      }
       expect(vi.mocked(db.select).mock.calls.length + vi.mocked(db.insert).mock.calls.length + vi.mocked(db.update).mock.calls.length).toBeGreaterThan(0);
     });
   }
@@ -128,5 +146,63 @@ describe('privileged request and action boundaries', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ availability: { '123:base': 0 } });
     expect(auth).not.toHaveBeenCalled();
+  });
+  it('only admins manage the team, delete from the catalog or see the payment keys', async () => {
+    const onlyAdmin = [
+      () => inviteMember({ name: 'Ana', email: 'ana@mail.com', role: 'admin' }), () => changeMemberRole(1, 'admin'), () => removeMember(1), () => resendInvitation(1),
+      () => deleteCategory(1), () => bulkUpdateProducts([1], { type: 'delete' }), () => getMercadoPagoReady(),
+    ];
+    for (const role of ['anonymous', 'customer', 'moderator', 'seller', 'warehouse'] as const) {
+      session(role);
+      for (const invoke of onlyAdmin) await expect(invoke()).rejects.toMatchObject({ name: 'AdminAuthError' });
+    }
+    expect(db.transaction).not.toHaveBeenCalled();
+    expect(db.select).not.toHaveBeenCalled();
+  });
+  it('the warehouse cannot approve a payment or cancel, and the moderator cannot touch orders', async () => {
+    const change = async (role: Role, from: string, to: string) => {
+      session(role);
+      const rows = [{ id: 1, status: from }];
+      const tx: Record<string, unknown> = {};
+      for (const method of ['select', 'from', 'innerJoin', 'where', 'for', 'limit', 'update', 'set']) tx[method] = vi.fn(() => tx);
+      tx.then = (resolve: (value: unknown[]) => unknown) => Promise.resolve(rows).then(resolve);
+      vi.mocked(db.transaction).mockImplementationOnce(((run: (value: unknown) => unknown) => run(tx)) as never);
+      await updateOrderStatus(1, to);
+    };
+    await expect(change('warehouse', 'confirmed', 'shipped')).resolves.toBeUndefined();
+    for (const [from, to] of [['pending', 'confirmed'], ['pending', 'shipped'], ['pending', 'cancelled'], ['confirmed', 'cancelled'], ['cancelled', 'confirmed']]) {
+      await expect(change('warehouse', from, to), `${from} → ${to}`).rejects.toMatchObject({ status: 403 });
+    }
+    await expect(change('seller', 'confirmed', 'cancelled')).resolves.toBeUndefined();
+    vi.mocked(db.transaction).mockReset();
+    session('moderator');
+    await expect(updateOrderStatus(1, 'shipped')).rejects.toMatchObject({ status: 403 });
+    expect(db.transaction).not.toHaveBeenCalled();
+  });
+});
+
+// The layout is not rendered again between sections, so a page without its own guard would show its data to any role.
+describe('every admin page and action declares its permission', () => {
+  const root = path.resolve(import.meta.dirname, 'app/admin');
+  const files = readdirSync(root, { recursive: true, encoding: 'utf8' });
+  const read = (file: string) => readFileSync(path.join(root, file), 'utf8');
+
+  it.each(files.filter((file) => path.basename(file) === 'page.tsx'))('%s', (file) => {
+    const source = read(file);
+    if (source.includes('ComingSoon')) return;
+    // Client pages read their data through guarded actions, and their section has a guarded layout.
+    if (/^'use client'/.test(source)) return expect(file).toMatch(/^configuracion/);
+    expect(source).toMatch(/await requirePagePermission\('|await requireStaffPage\(\)/);
+  });
+
+  it('the settings layout is guarded', () => expect(read('configuracion/layout.tsx')).toContain("await requirePagePermission('settings')"));
+
+  // The store reads these without a session.
+  const PUBLIC = ['getSettings', 'getHomeBanner', 'getHomeCarouselSlides', 'getPaymentMethods'];
+  it.each(files.filter((file) => file.endsWith('actions.ts')))('%s', (file) => {
+    for (const body of read(file).split(/^export async function /m).slice(1)) {
+      const name = body.match(/^\w+/)![0];
+      if (!PUBLIC.includes(name)) expect(body, name).toMatch(/await requirePermission\(|await changeTeam\(/);
+    }
   });
 });

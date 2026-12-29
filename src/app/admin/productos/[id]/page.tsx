@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { db } from '@/lib/db';
 import { categories } from '@/drizzle/schema';
-import { requireAdminPage } from '@/lib/auth';
+import { requirePagePermission } from '@/lib/auth';
 import { loadProductForm, loadVariantTypes } from '@/lib/products/product-form-data';
 import ProductForm from '@/components/admin/product-form/ProductForm';
 
@@ -11,7 +11,7 @@ export default async function AdminProductEditPage({ params, searchParams }: {
   params: Promise<{ id: string }>;
   searchParams: Promise<{ creado?: string }>;
 }) {
-  await requireAdminPage();
+  await requirePagePermission('catalog');
   const productId = Number((await params).id);
   if (!Number.isSafeInteger(productId) || productId <= 0) notFound();
 

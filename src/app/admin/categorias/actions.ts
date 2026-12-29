@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { slugify } from '@/lib/slug';
 import { categories } from '@/drizzle/schema';
 import { asc, eq, isNull } from 'drizzle-orm';
@@ -11,7 +11,7 @@ export async function createCategory(formData: FormData): Promise<{
   error?: string;
   category?: { id: number; name: string; slug: string; parentId: number | null; position: number };
 }> {
-  await requireAdmin();
+  await requirePermission('catalog');
   const name = formData.get('name') as string;
   const slug = formData.get('slug') as string || slugify(name ?? '');
   const parentId = formData.get('parentId') as string;
@@ -41,7 +41,7 @@ export async function createCategory(formData: FormData): Promise<{
 }
 
 export async function updateCategory(id: number, formData: FormData) {
-  await requireAdmin();
+  await requirePermission('catalog');
   const name = formData.get('name') as string;
   const slug = formData.get('slug') as string;
   const parentId = formData.get('parentId') as string;
@@ -76,7 +76,7 @@ export async function updateCategory(id: number, formData: FormData) {
 }
 
 export async function deleteCategory(id: number) {
-  await requireAdmin();
+  await requirePermission('catalog.delete');
   // Check if category has children
   const children = await db.query.categories.findFirst({
     where: eq(categories.parentId, id),
@@ -91,7 +91,7 @@ export async function deleteCategory(id: number) {
 }
 
 export async function moveCategory(id: number, parentId: number | null) {
-  await requireAdmin();
+  await requirePermission('catalog');
   if (parentId === id) return { error: 'Una categoría no puede ser padre de sí misma.' };
 
   const allCategories = await db.select({ id: categories.id, parentId: categories.parentId }).from(categories);

@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { updateVariantStock } from '@/app/admin/inventario/actions';
-import { assertAdminRequest } from '@/lib/auth';
+import { assertPermission } from '@/lib/auth';
 
 export async function POST(request: NextRequest) {
-  const authorization = await assertAdminRequest();
+  const authorization = await assertPermission('stock');
   if (!authorization.ok) return authorization.response;
   try {
     const body = await request.json();

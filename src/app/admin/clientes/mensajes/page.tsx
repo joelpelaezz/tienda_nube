@@ -10,6 +10,7 @@ import { formatDateTime, formatRelativeTime } from '@/lib/utils/format';
 import { getMessage, getMessages } from './actions';
 import MessageActions from './MessageActions';
 import './mensajes.css';
+import { requirePagePermission } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +19,7 @@ const toStatus = (status: string): MessageStatus => (isMessageStatus(status) ? s
 export default async function MessagesPage({ searchParams }: {
   searchParams: Promise<{ estado?: string; search?: string; page?: string; mensaje?: string }>;
 }) {
+  await requirePagePermission('customers');
   const params = await searchParams;
   const filter = parseMessageFilter(params.estado);
   const search = params.search?.trim() ?? '';

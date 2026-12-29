@@ -4,12 +4,13 @@ import { db } from '@/lib/db';
 import { orderItems, orders, productStockMovements, products, productVariants, stockMovements } from '@/drizzle/schema';
 import { and, eq, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
-import { requireAdmin } from '@/lib/auth';
+import { AdminAuthError, requirePermission } from '@/lib/auth';
+import { getOrderStatusOptions } from '@/lib/permissions';
 import { getCustomerEmailEvent } from '@/lib/orders/order-emails';
 import { queueOrderEmails } from '@/lib/orders/send-order-emails';
 
 export async function updateOrderStatus(orderId: number, status: string) {
-  await requireAdmin();
+  const { role } = await requirePermission('orders.view');
   const validStatuses = ['pending', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled'];
   if (!Number.isInteger(orderId) || orderId <= 0 || !validStatuses.includes(status)) {
     throw new Error('Pedido o estado inválido.');
@@ -20,6 +21,9 @@ export async function updateOrderStatus(orderId: number, status: string) {
     const [order] = await tx.select({ id: orders.id, status: orders.status }).from(orders).where(eq(orders.id, orderId)).for('update').limit(1);
     if (!order) throw new Error('No encontramos el pedido.');
     if (order.status === status) return status;
+    // C4-TRACE: checked with the locked status, so nobody approves a payment by racing another change.
+    const reopens = status === 'pending';
+    if (!reopens && !(getOrderStatusOptions(role, order.status) as string[]).includes(status)) throw new AdminAuthError('forbidden');
     if (status === 'pending' && order.status !== 'pending') {
       throw new Error('No se puede reabrir como pendiente un pedido que ya avanzó de estado.');
     }

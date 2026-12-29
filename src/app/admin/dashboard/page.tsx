@@ -5,6 +5,7 @@ import { orderItems, orders, paymentMethods, products, shippingMethods } from '@
 import { getSettings } from '@/app/admin/configuracion/actions';
 import { countQueues, PAID_STATUSES } from '@/lib/orders/status';
 import { formatPrice } from '@/lib/utils/format';
+import { requirePagePermission } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -68,6 +69,7 @@ const PIPELINE = [
 ] as const;
 
 export default async function AdminDashboard({ searchParams }: { searchParams: Promise<{ periodo?: string }> }) {
+  await requirePagePermission('reports');
   const { periodo } = await searchParams;
   const period = PERIODS.find((candidate) => candidate.value === periodo) ?? PERIODS[0];
   const data = await getDashboardData(period);

@@ -4,11 +4,11 @@ import { revalidatePath } from 'next/cache';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { customers } from '@/drizzle/schema';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { validateCustomer, type CustomerErrors, type CustomerInput } from '@/lib/customers';
 
 export async function saveCustomer(id: number, input: CustomerInput): Promise<{ ok: true } | { ok: false; errors: CustomerErrors; error?: string }> {
-  await requireAdmin();
+  await requirePermission('customers');
   const result = validateCustomer(input);
   if (!result.ok) return result;
   const { values } = result;

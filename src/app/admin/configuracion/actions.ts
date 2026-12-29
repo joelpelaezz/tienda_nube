@@ -4,7 +4,7 @@ import { db } from '@/lib/db';
 import { settings, paymentMethods } from '@/drizzle/schema';
 import { asc, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { isMercadoPagoConfigured } from '@/lib/mercadopago';
 import { DEFAULT_TRACKING_MESSAGE } from '@/lib/checkout-messages';
 import { getDefaultSiteUrl, normalizeSiteUrl } from '@/lib/site-url';
@@ -137,7 +137,7 @@ export async function getSettings(): Promise<StoreSettings> {
 
 export async function saveSettings(data: Partial<StoreSettings>): Promise<void> {
   // C4-TRACE: configuration mutations are restricted to authenticated admins.
-  await requireAdmin();
+  await requirePermission('settings');
   const values: Partial<StoreSettings> = { ...data };
   for (const { id, key } of SOCIAL_NETWORKS) {
     const value = values[key];
@@ -196,7 +196,7 @@ export async function getHomeBanner(): Promise<HomeBannerData> {
 
 export async function saveHomeBanner(data: HomeBannerData): Promise<void> {
   // C4-TRACE: only admins may publish the homepage banner.
-  await requireAdmin();
+  await requirePermission('settings');
   const entries = [
     [BANNER_KEYS.DESKTOP, data.desktopUrl],
     [BANNER_KEYS.MOBILE,  data.mobileUrl],
@@ -234,7 +234,7 @@ export async function getHomeCarouselSlides(): Promise<HomeCarouselSlide[]> {
 }
 
 export async function saveHomeCarouselSlides(slides: HomeCarouselSlide[]): Promise<void> {
-  await requireAdmin();
+  await requirePermission('settings');
   // C4-TRACE: validate the admin payload before persisting carousel configuration.
   const normalizedSlides = normalizeHomeCarouselSlides(slides);
 
@@ -254,7 +254,7 @@ export type PaymentMethodRow = typeof paymentMethods.$inferSelect;
 
 /** Whether the server has the Mercado Pago keys, so the page can warn that the method is still hidden. */
 export async function getMercadoPagoReady(): Promise<boolean> {
-  await requireAdmin();
+  await requirePermission('settings');
   return isMercadoPagoConfigured();
 }
 
@@ -273,7 +273,7 @@ export async function savePaymentMethods(
   methods: Array<{ id: string; name: string; type: string; isActive: boolean; discountPercent: number | null; position: number; logoUrl: string | null }>
 ): Promise<void> {
   // C4-TRACE: payment-method settings mutations require admin authorization.
-  await requireAdmin();
+  await requirePermission('settings');
   for (const method of methods) {
     if (method.discountPercent != null && (!Number.isInteger(method.discountPercent) || method.discountPercent < 0 || method.discountPercent > 100)) {
       throw new Error(`El descuento de ${method.name} debe ser un porcentaje entero entre 0 y 100.`);

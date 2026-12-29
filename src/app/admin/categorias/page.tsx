@@ -3,10 +3,12 @@ import { categories, products, productCategories } from '@/drizzle/schema';
 import { eq, asc, sql, and } from 'drizzle-orm';
 import { CategoryActions } from './CategoryActions';
 import CategoriesTree from './CategoriesTree';
+import { requirePagePermission } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminCategoriesPage() {
+  await requirePagePermission('catalog');
   const [cats, counts] = await Promise.all([
     db.select().from(categories).orderBy(asc(categories.position), asc(categories.id)),
     db.select({ categoryId: categories.id, count: sql<number>`count(${products.id})::int` })

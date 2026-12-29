@@ -1,6 +1,6 @@
 import { Geist } from 'next/font/google';
 import AdminLayout from '@/components/admin/AdminLayout';
-import { requireAdminPage } from '@/lib/auth';
+import { requireStaffPage } from '@/lib/auth';
 import './admin.css';
 
 const geist = Geist({ subsets: ['latin'], variable: '--font-geist' });
@@ -16,10 +16,10 @@ export default async function AdminRootLayout({
   children: React.ReactNode;
 }) {
   // C4-TRACE: defense in depth using the same verified session as actions/APIs.
-  await requireAdminPage();
+  const { role } = await requireStaffPage();
   return (
     <div className={geist.variable}>
-      <AdminLayout>{children}</AdminLayout>
+      <AdminLayout role={role}>{children}</AdminLayout>
     </div>
   );
 }

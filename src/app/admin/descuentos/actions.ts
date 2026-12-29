@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { asc, eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { coupons } from '@/drizzle/schema';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 
 // C4-TRACE: admin date-only expiration is persisted through the end of its selected UTC day.
 
@@ -91,12 +91,12 @@ function moneyToCentsValue(raw: FormDataEntryValue | null): number {
 }
 
 export async function getCoupons() {
-  await requireAdmin();
+  await requirePermission('marketing');
   return db.select().from(coupons).orderBy(asc(coupons.code));
 }
 
 export async function createCoupon(formData: FormData) {
-  await requireAdmin();
+  await requirePermission('marketing');
   const values = parseCoupon(formData);
 
   const inserted = await db
@@ -125,7 +125,7 @@ export async function createCoupon(formData: FormData) {
 }
 
 export async function updateCoupon(formData: FormData) {
-  await requireAdmin();
+  await requirePermission('marketing');
   const id = Number(formData.get('id'));
   if (!Number.isInteger(id) || id <= 0) throw new Error('Cupón inválido.');
 
@@ -153,7 +153,7 @@ export async function updateCoupon(formData: FormData) {
 }
 
 export async function toggleCoupon(id: number, isActive: boolean) {
-  await requireAdmin();
+  await requirePermission('marketing');
   if (!Number.isInteger(id) || id <= 0) throw new Error('Cupón inválido.');
 
   await db.update(coupons).set({ isActive }).where(eq(coupons.id, id));
@@ -163,7 +163,7 @@ export async function toggleCoupon(id: number, isActive: boolean) {
 }
 
 export async function deleteCoupon(id: number) {
-  await requireAdmin();
+  await requirePermission('marketing');
   if (!Number.isInteger(id) || id <= 0) throw new Error('Cupón inválido.');
 
   await db.delete(coupons).where(eq(coupons.id, id));

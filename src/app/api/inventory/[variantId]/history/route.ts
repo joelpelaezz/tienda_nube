@@ -3,13 +3,13 @@ import { db } from '@/lib/db';
 import { stockMovements } from '@/drizzle/schema';
 import { translateMovementType } from '@/app/admin/inventario/stock-utils';
 import { desc, eq } from 'drizzle-orm';
-import { assertAdminRequest } from '@/lib/auth';
+import { assertPermission } from '@/lib/auth';
 
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ variantId: string }> },
 ) {
-  const authorization = await assertAdminRequest();
+  const authorization = await assertPermission('stock');
   if (!authorization.ok) return authorization.response;
   try {
     const variantId = Number((await params).variantId);

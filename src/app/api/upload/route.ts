@@ -3,7 +3,7 @@ import { randomUUID } from 'crypto';
 import sharp from 'sharp';
 import { put } from '@vercel/blob';
 import { getSettings } from '@/app/admin/configuracion/actions';
-import { assertAdminRequest } from '@/lib/auth';
+import { assertPermission } from '@/lib/auth';
 
 const MAX_SIZE = 10 * 1024 * 1024; // 10MB
 const MAX_PIXELS = 40_000_000; // Includes all animation frames.
@@ -28,7 +28,7 @@ function getBlobEnvironment(): string {
 export async function POST(req: NextRequest) {
   try {
     // C4-TRACE: image uploads are restricted to authenticated admins.
-    const authorization = await assertAdminRequest();
+    const authorization = await assertPermission('catalog', 'settings');
     if (!authorization.ok) return authorization.response;
 
     let formData: FormData;

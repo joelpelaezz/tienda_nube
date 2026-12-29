@@ -1,8 +1,10 @@
 import Link from 'next/link';
 import { CONFIG_SECTION_GROUPS } from './sections';
+import { requirePagePermission } from '@/lib/auth';
 
 // C4-TRACE: configuration entry point lists every topic with its own scope.
-export default function ConfiguracionPage() {
+export default async function ConfiguracionPage() {
+  await requirePagePermission('settings');
   return (
     <div className="config-section">
       <div className="config-section-header">

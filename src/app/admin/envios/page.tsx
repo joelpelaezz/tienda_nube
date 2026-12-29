@@ -1,4 +1,5 @@
 import { createShippingMethod, getShippingConfiguration, saveShippingRule, updateShippingMethod } from './actions';
+import { requirePagePermission } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -7,6 +8,7 @@ function centsToInput(value: number | null | undefined) {
 }
 
 export default async function ShippingPage() {
+  await requirePagePermission('settings');
   const { methods, rules } = await getShippingConfiguration();
 
   return (
