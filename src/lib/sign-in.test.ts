@@ -29,6 +29,12 @@ describe('signInWithRetry', () => {
     expect(signIn).toHaveBeenCalledTimes(1);
   });
 
+  it('says when there were too many attempts, without retrying', async () => {
+    const signIn = vi.fn().mockResolvedValue({ error: 'CredentialsSignin', code: 'too_many_attempts' });
+    expect(await signInWithRetry(signIn, credentials)).toEqual({ ok: false, message: SIGN_IN_ERRORS.tooMany });
+    expect(signIn).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ['a server error', () => Promise.resolve({ error: 'Configuration' })],
     ['no response', () => Promise.resolve(undefined)],

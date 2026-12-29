@@ -255,29 +255,6 @@
   font-family: var(--ch-font);
 }
 
-/* ─── Payment Box ─── */
-.ch-payment-box {
-  background: var(--ch-bg-subtle);
-  border: 1px solid #e5e5e5;
-  border-radius: var(--ch-radius-sm);
-  padding: 20px;
-}
-
-.ch-loading {
-  text-align: center;
-  padding: 24px;
-  color: var(--ch-text-muted);
-  font-size: 13px;
-}
-
-.ch-mp-note {
-  margin-top: 12px;
-  font-size: 11.5px;
-  color: var(--ch-text-muted);
-  text-align: center;
-  line-height: 1.5;
-}
-
 /* ─── Summary Card ─── */
 .ch-summary-card {
   background: var(--ch-bg);

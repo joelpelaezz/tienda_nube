@@ -3,6 +3,7 @@ import 'server-only';
 import { db } from '@/lib/db';
 import { orders, orderItems, products, productVariants } from '@/drizzle/schema';
 import { eq, and, sql } from 'drizzle-orm';
+import { queueOrderEmails } from '@/lib/orders/send-order-emails';
 import { parseExpiryAge } from '@/lib/payment-security';
 
 export const EXPIRED_ORDER_NOTE = '[Cancelado automáticamente por falta de pago]';
@@ -37,7 +38,7 @@ export async function expirePendingOrders(maxAgeMinutes = 30): Promise<{
 
   let totalReleased = 0;
 
-  let expired = 0;
+  const cancelledIds: number[] = [];
   let failed = 0;
   for (const orderId of expiredOrders.map((o) => o.id)) {
     // One order with inconsistent stock rolls back alone and must not keep the others reserved.
@@ -95,8 +96,9 @@ export async function expirePendingOrders(maxAgeMinutes = 30): Promise<{
       console.error(`[expirePendingOrders] order ${orderId} was not cancelled:`, error);
       return null;
     });
-    if (released !== null) { expired++; totalReleased += released; }
+    if (released !== null) { cancelledIds.push(orderId); totalReleased += released; }
   }
+  queueOrderEmails(cancelledIds.map((orderId) => ({ orderId, customer: 'expired' })));
 
-  return { expired, releasedItems: totalReleased, failed };
+  return { expired: cancelledIds.length, releasedItems: totalReleased, failed };
 }

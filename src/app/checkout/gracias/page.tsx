@@ -6,6 +6,7 @@ import Footer from '@/components/Footer';
 import CartDrawer from '@/components/CartDrawer';
 import { DEFAULT_TRACKING_MESSAGE } from '@/lib/checkout-messages';
 import { getPaymentDeadline } from '@/lib/orders/expiry';
+import { PAID_STATUSES } from '@/lib/orders/status';
 import { formatDateTime, formatPrice } from '@/lib/utils/format';
 import { db } from '@/lib/db';
 import { orders } from '@/drizzle/schema';
@@ -23,7 +24,6 @@ export default async function CheckoutGraciasPage({
 }) {
   const params = await searchParams;
   const paymentStatus = params.status;
-  const isApproved = paymentStatus === 'approved';
   // C4-TRACE: follow-up message is configurable from the checkout options section.
   const storeSettings = await getSettings();
   const trackingMessage = storeSettings.checkoutTrackingMessage;
@@ -38,6 +38,8 @@ export default async function CheckoutGraciasPage({
         .where(and(eq(orders.id, orderId), eq(orders.userId, userId)))
         .limit(1)
     : [];
+  const isApproved = paymentStatus === 'approved' || PAID_STATUSES.some((status) => status === order?.status);
+  const isProcessing = order?.status === 'pending' && (paymentStatus === 'pending' || paymentStatus === 'in_process');
   const orderNumber = order?.orderNumber ?? '';
   const total = order?.total ?? 0;
   const deadline = order?.status === 'pending' ? getPaymentDeadline(order.createdAt, storeSettings.orderExpiryDays) : null;
@@ -167,7 +169,9 @@ export default async function CheckoutGraciasPage({
                 </div>
               )}
               <p className="checkout-gracias-text">
-                Completá el pago para confirmar tu pedido.
+                {isProcessing
+                  ? 'Mercado Pago está esperando o revisando tu pago. Cuando se acredite, lo vas a ver en Mis pedidos.'
+                  : 'Completá el pago para confirmar tu pedido.'}
                 {deadline && <> Te reservamos los productos hasta el <strong>{formatDateTime(deadline)}</strong>.</>}
               </p>
             </div>

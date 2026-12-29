@@ -1,11 +1,17 @@
-import NextAuth from 'next-auth';
+import NextAuth, { CredentialsSignin } from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
 import { db } from '@/lib/db';
 import { users } from '@/drizzle/schema';
 import { desc, eq, sql } from 'drizzle-orm';
 import bcrypt from 'bcryptjs';
 import type { User } from 'next-auth';
+import { startLoginAttempt } from '@/lib/login-attempts';
 import { getPasswordStamp } from '@/lib/password-stamp';
+import { TOO_MANY_ATTEMPTS } from '@/lib/sign-in';
+
+class TooManyAttempts extends CredentialsSignin {
+  code = TOO_MANY_ATTEMPTS;
+}
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   providers: [
@@ -15,12 +21,16 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         email: { label: 'Email', type: 'email' },
         password: { label: 'Password', type: 'password' },
       },
-      async       authorize(credentials: Partial<Record<'email' | 'password', unknown>>) {
+      async authorize(credentials: Partial<Record<'email' | 'password', unknown>>, request) {
         const email = typeof credentials?.email === 'string' ? credentials.email.trim() : '';
         const password = typeof credentials?.password === 'string' ? credentials.password : '';
         if (!email || !password) return null;
 
         try {
+          // C4-TRACE: before looking for the account, so the limit is the same whether it exists or not.
+          const attempt = await startLoginAttempt(email, request.headers);
+          if (!attempt) throw new TooManyAttempts();
+
           const result = await db
             .select()
             .from(users)
@@ -41,6 +51,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             return null;
           }
 
+          await attempt.succeed();
+
           return {
             id: String(user.id),
             name: user.name ?? null,
@@ -50,6 +62,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             passwordStamp: getPasswordStamp(user.password),
           } as User;
         } catch (error) {
+          if (error instanceof TooManyAttempts) throw error;
           // Returning null would report a database failure as wrong credentials.
           console.error('Auth error:', error);
           throw error;

@@ -23,11 +23,16 @@ describe('password reset tokens', () => {
 
 describe('buildResetEmail', () => {
   it('keeps the token out of what servers log and escapes the names', () => {
-    const email = buildResetEmail({ siteUrl: 'https://tienda.com', token: 'abc', name: '<b>Ana</b>', storeName: 'Tienda & Co' });
+    const email = buildResetEmail({ siteUrl: 'https://tienda.com', token: 'abc', name: 'Ana', storeName: 'Tienda & Co' });
     expect(email.text).toContain('https://tienda.com/restablecer#token=abc');
     expect(email.html).toContain('href="https://tienda.com/restablecer#token=abc"');
-    expect(email.html).toContain('&lt;b&gt;Ana&lt;/b&gt;');
+    expect(email.html).toContain('Hola Ana:');
     expect(email.html).toContain('Tienda &amp; Co');
-    expect(email.html).not.toContain('<b>Ana');
+  });
+
+  it('leaves out a name that could carry a link', () => {
+    const email = buildResetEmail({ siteUrl: 'https://tienda.com', token: 'abc', name: 'Entrá a premio.com', storeName: 'Tienda' });
+    expect(email.text).toMatch(/^Hola:/);
+    expect(email.html).not.toContain('premio');
   });
 });

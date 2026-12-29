@@ -99,7 +99,7 @@ export const CONFIG_SECTION_GROUPS: ConfigSectionGroup[] = [
       {
         slug: 'opciones-checkout',
         label: 'Opciones del checkout',
-        description: 'Qué le pedís a tu cliente y cuánto esperás el pago.',
+        description: 'Qué le pedís a tu cliente, cuánto esperás el pago y qué emails se envían.',
         href: '/admin/configuracion/opciones-checkout',
       },
       {

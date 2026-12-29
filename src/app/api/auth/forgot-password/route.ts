@@ -5,6 +5,7 @@ import { users, verificationTokens } from '@/drizzle/schema';
 import { createAttemptLimiter } from '@/lib/account';
 import { db } from '@/lib/db';
 import { isEmailConfigured, sendEmail } from '@/lib/email';
+import { getLinkBase } from '@/lib/site-url';
 import { RESET_COOLDOWN_MINUTES, RESET_TOKEN_MINUTES, buildResetEmail, createResetToken, getResetIdentifier } from '@/lib/password-reset';
 
 const allowAttempt = createAttemptLimiter(10, 60 * 60 * 1000);
@@ -36,7 +37,7 @@ async function sendResetLink(email: string) {
   try {
     const settings = await getSettings();
     // C4-TRACE: the address comes from the store settings, never from the request, which an attacker controls.
-    const siteUrl = process.env.NODE_ENV === 'production' ? settings.publicSiteUrl : 'http://localhost:3090';
+    const siteUrl = getLinkBase(settings.publicSiteUrl);
     await sendEmail({ to: user.email, ...buildResetEmail({ siteUrl, token, name: user.name, storeName: settings.storeName || 'Tendencia Shop' }) });
   } catch (error) {
     // Without this, the customer would have to wait to try again.

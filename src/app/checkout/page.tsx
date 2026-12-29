@@ -15,7 +15,7 @@ import { useCartStore } from '@/lib/store';
 import { createOrder, getCartPrices, validateCoupon, type CouponValidation } from './actions';
 import { PAYMENT_METHOD_LABELS, getCheckoutMethods, getCheckoutTotals, type CheckoutPaymentMethod } from '@/lib/checkout-totals';
 import { formatPrice } from '@/lib/utils/format';
-import { initMercadoPago, Wallet } from '@mercadopago/sdk-react';
+import { openMercadoPago } from '@/lib/open-mercadopago';
 import TrackedWhatsAppLink from '@/components/TrackedWhatsAppLink';
 
 const STEPS = [
@@ -50,11 +50,10 @@ export default function CheckoutPage() {
   const [step, setStep] = useState<'form' | 'payment'>('form');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [redirecting, setRedirecting] = useState(false);
+  const [redirecting, setRedirecting] = useState('');
   const [chosenMethod, setChosenMethod] = useState<CheckoutPaymentMethod | null>(null);
   const [orderNumber, setOrderNumber] = useState('');
   const [orderTotal, setOrderTotal] = useState<number>(0);
-  const [preferenceId, setPreferenceId] = useState('');
   const [coupon, setCoupon] = useState<CouponValidation | null>(null);
   const [couponInput, setCouponInput] = useState('');
   const [couponLoading, setCouponLoading] = useState(false);
@@ -145,12 +144,8 @@ export default function CheckoutPage() {
     if (saved.length > 0) getCartPrices(saved).then(updatePrices).catch(() => undefined);
   }, [updatePrices]);
 
-  // Initialize Mercado Pago + load store settings
+  // Load store settings
   useEffect(() => {
-    const publicKey = process.env.NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY;
-    if (publicKey && publicKey !== 'TEST-xxxxxxxxxxxxxxxxxxxx') {
-      initMercadoPago(publicKey);
-    }
     fetch('/api/store-settings')
       .then((response) => response.ok ? response.json() : Promise.reject(new Error('No se pudo cargar la configuración')))
       .then((settings) => setStoreSettings({
@@ -278,30 +273,18 @@ export default function CheckoutPage() {
 
       if (paymentMethod === 'transferencia') {
         // The bank details live on a page of their own, so the customer can reload it.
-        setRedirecting(true);
+        setRedirecting('Preparando los datos para transferir...');
         clearCart();
         router.push(`/checkout/gracias?order=${result.orderId}`);
         return;
       }
 
-      // ── Mercado Pago preference (only if MP payments are enabled) ──
-      const mpEnabled = paymentMethod === 'mercadopago' &&
-        process.env.NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY !== 'TEST-xxxxxxxxxxxxxxxxxxxx';
-      if (mpEnabled) {
-        // C4-TRACE: the server derives the payment amount from the saved order only.
-        const prefRes = await fetch('/api/mercadopago/create-preference', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ orderId: result.orderId }),
-        });
-
-        if (!prefRes.ok) {
-          const err = await prefRes.json();
-          throw new Error(err.error || 'Error al iniciar pago');
-        }
-
-        const prefData = await prefRes.json();
-        setPreferenceId(prefData.preferenceId);
+      if (paymentMethod === 'mercadopago') {
+        // The order already exists: from here on, its page is the place to pay it again.
+        setRedirecting('Abriendo Mercado Pago...');
+        clearCart();
+        await openMercadoPago(result.orderId).catch(() => router.push(`/mis-pedidos/${result.orderId}`));
+        return;
       }
 
       setStep('payment');
@@ -320,7 +303,7 @@ export default function CheckoutPage() {
     return (
       <>
         <Header />
-        <main className="container py-16 text-center" role="status">Preparando los datos para transferir...</main>
+        <main className="container py-16 text-center" role="status">{redirecting}</main>
         <Footer />
       </>
     );
@@ -437,22 +420,6 @@ export default function CheckoutPage() {
                       Editar datos
                     </button>
                   </div>
-
-                  {/* Mercado Pago payment box (only if enabled) */}
-                  {paymentMethod === 'mercadopago' && (
-                    <div className="ch-payment-box">
-                      {preferenceId ? (
-                        <Wallet initialization={{ preferenceId }} />
-                      ) : (
-                        <div className="ch-loading">Cargando método de pago...</div>
-                      )}
-                      <p className="ch-mp-note">
-                        Pagá de forma segura con Mercado Pago.
-                        <br />
-                        Tarjeta de prueba: <strong>4074 0959 0139 1213</strong>, cualquier CVV, vencimiento futuro.
-                      </p>
-                    </div>
-                  )}
 
                   {/* WhatsApp alternative (only if enabled) */}
                   {storeSettings.paymentWhatsappEnabled && storeSettings.whatsappCheckoutEnabled && storeSettings.whatsappOrderMode !== 'quick' && storeSettings.whatsappNumber && (

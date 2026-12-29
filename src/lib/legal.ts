@@ -79,14 +79,14 @@ export function getDefaultPrivacy(store: LegalStoreData): string {
   return `Acá te contamos qué datos guarda ${name}${owner ? ` (${owner})` : ''}, para qué los usa y cómo podés pedir que los cambie o los borre.
 
 ## Qué datos guardamos
-- Tu cuenta: nombre, email y contraseña. La contraseña se guarda cifrada y no podemos verla.
+- Tu cuenta: nombre, email y contraseña. La contraseña se guarda cifrada y no podemos verla. Para frenar a quien intente adivinarla, contamos por un rato los intentos de ingreso, con tu email y tu conexión cifrados.
 - Tus pedidos: productos, importes, teléfono, código postal, medio de pago y las notas que escribas.
 - Tus mensajes: lo que nos escribís desde la página de contacto o el Botón de arrepentimiento.
 - Tu suscripción a las novedades, si te anotaste.
 - Datos técnicos básicos para evitar abusos y saber si se usan los botones de WhatsApp.
 
 ## Para qué los usamos
-Para preparar y entregar tus pedidos, responderte, cumplir con obligaciones legales y, si te suscribiste, enviarte novedades. No vendemos tus datos.
+Para preparar y entregar tus pedidos, avisarte por email cómo avanzan, responderte, cumplir con obligaciones legales y, si te suscribiste, enviarte novedades. No vendemos tus datos.
 
 ## Con quién los compartimos
 Solo con los servicios necesarios para que la tienda funcione: el alojamiento del sitio y su base de datos, el servicio que envía los emails de la tienda, Mercado Pago si pagás por ese medio y la empresa que entrega tu pedido. Algunos de esos servicios pueden guardar datos fuera de la Argentina.

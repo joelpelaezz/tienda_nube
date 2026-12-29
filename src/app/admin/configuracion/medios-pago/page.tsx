@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
-import { getPaymentMethods, getSettings, savePaymentMethods, saveSettings } from '../actions';
+import { getMercadoPagoReady, getPaymentMethods, getSettings, savePaymentMethods, saveSettings } from '../actions';
 import { TextField } from '../components/fields';
 import { getAliasError, getCbuError, hasBankDetails } from '@/lib/bank-transfer';
 import ConfigSectionShell from '../components/ConfigSectionShell';
@@ -39,12 +39,14 @@ const SECTIONS: { type: string; label: string }[] = [
 export default function MediosPagoPage() {
   const [methods, setMethods] = useState<EditableMethod[]>([]);
   const [bank, setBank] = useState({ bankTransferHolder: '', bankTransferAlias: '', bankTransferCbu: '' });
+  const [mercadoPagoReady, setMercadoPagoReady] = useState(true);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
-    Promise.all([getPaymentMethods(), getSettings()]).then(([stored, settings]) => {
+    Promise.all([getPaymentMethods(), getSettings(), getMercadoPagoReady()]).then(([stored, settings, ready]) => {
       if (!active) return;
+      setMercadoPagoReady(ready);
       setBank({
         bankTransferHolder: settings.bankTransferHolder,
         bankTransferAlias: settings.bankTransferAlias,
@@ -142,6 +144,9 @@ export default function MediosPagoPage() {
                       )}
                       <div className="pm-admin-info">
                         <span className="pm-admin-name">{method.name}</span>
+                        {method.id === 'mercadopago' && method.isActive && !mercadoPagoReady && (
+                          <p className="admin-form-hint">Falta cargar las claves de Mercado Pago. Hasta entonces, la tienda no lo muestra.</p>
+                        )}
                       </div>
                       {method.type === 'bank_transfer' && (
                         <div className="pm-admin-discount">
