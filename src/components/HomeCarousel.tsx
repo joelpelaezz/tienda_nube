@@ -64,7 +64,6 @@ export default function HomeCarousel({ slides }: HomeCarouselProps) {
               key={slide.id}
               className={`home-carousel-slide ${index === safeCurrent ? 'home-carousel-slide-active' : ''}`}
             >
-              <Image src={imageUrl} alt="" fill unoptimized className="home-carousel-backdrop" />
               {slide.link ? (
                 <a href={slide.link}>
                   <Image
