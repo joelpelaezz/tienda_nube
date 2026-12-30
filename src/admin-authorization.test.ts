@@ -25,7 +25,7 @@ import { GET as variantHistory } from '@/app/api/inventory/[variantId]/history/r
 import { POST as availability } from '@/app/api/inventory/availability/route';
 import { GET as navigation } from '@/app/api/admin/navigation-stats/route';
 import { getInventoryProducts } from '@/app/admin/inventario/actions';
-import { createShippingMethod, getShippingConfiguration, saveShippingRule, updateShippingMethod } from '@/app/admin/envios/actions';
+import { deleteShippingMethod, getShippingConfiguration, moveShippingMethod, saveShippingMethod, setShippingMethodActive } from '@/app/admin/envios/actions';
 import { getMessage, getMessages, markMessageRead, updateMessageStatus } from '@/app/admin/clientes/mensajes/actions';
 import { saveCustomer } from '@/app/admin/clientes/actions';
 import { getNewsletterSubscribers, updateNewsletterSubscriberStatus } from '@/app/admin/suscripciones/actions';
@@ -37,6 +37,7 @@ import { POST as upload } from '@/app/api/upload/route';
 import { updateOrderStatus } from '@/app/admin/ventas/actions';
 import { deleteCategory } from '@/app/admin/categorias/actions';
 import { changeMemberRole, inviteMember, removeMember, resendInvitation } from '@/app/admin/usuarios/actions';
+import { createShippingForm } from '@/lib/shipping-rules';
 import { can, STAFF_ROLES, type Permission, type Role } from '@/lib/permissions';
 
 const request = (path: string, body?: unknown) => new NextRequest(`http://localhost${path}`, body === undefined ? undefined : {
@@ -53,16 +54,14 @@ const routes = [
 
 const form = () => {
   const data = new FormData();
-  data.set('id', '1'); data.set('code', 'standard'); data.set('name', 'Standard'); data.set('shippingMethodId', '1');
+  data.set('id', '1');
   return data;
 };
 const actions = [
   ['settings save', 'settings', () => saveSettings({ instagramUrl: '@mitienda' })],
   ['inventory read', 'stock', () => getInventoryProducts()],
   ['shipping read', 'settings', () => getShippingConfiguration()],
-  ['shipping create', 'settings', () => createShippingMethod(form())],
-  ['shipping update', 'settings', () => updateShippingMethod(form())],
-  ['shipping rule', 'settings', () => saveShippingRule(form())],
+  ['shipping switch', 'settings', () => setShippingMethodActive(1, true)],
   ['messages read', 'customers', () => getMessages({ filter: 'todos', search: '', page: 1 })],
   ['message detail', 'customers', () => getMessage(1)],
   ['message opened', 'customers', () => markMessageRead(1)],
@@ -147,10 +146,11 @@ describe('privileged request and action boundaries', () => {
     expect(await response.json()).toEqual({ availability: { '123:base': 0 } });
     expect(auth).not.toHaveBeenCalled();
   });
-  it('only admins manage the team, delete from the catalog or see the payment keys', async () => {
+  it('only admins manage the team and shipping, delete from the catalog or see the payment keys', async () => {
     const onlyAdmin = [
       () => inviteMember({ name: 'Ana', email: 'ana@mail.com', role: 'admin' }), () => changeMemberRole(1, 'admin'), () => removeMember(1), () => resendInvitation(1),
       () => deleteCategory(1), () => bulkUpdateProducts([1], { type: 'delete' }), () => getMercadoPagoReady(),
+      () => saveShippingMethod({ ...createShippingForm('pickup') }), () => moveShippingMethod(1, 'up'), () => deleteShippingMethod(1),
     ];
     for (const role of ['anonymous', 'customer', 'moderator', 'seller', 'warehouse'] as const) {
       session(role);

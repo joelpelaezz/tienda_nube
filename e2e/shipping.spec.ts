@@ -20,12 +20,18 @@ async function loginAsAdmin(page: Page) {
 }
 
 test.describe('Envíos', () => {
-  test('muestra acciones de guardado independientes en administración', async ({ page }) => {
+  test('avisa qué falta antes de guardar un medio de envío', async ({ page }) => {
     await loginAsAdmin(page);
 
-    await expect(page.getByText('Cada método y cada regla se guarda con su propio botón')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Guardar cambios del método' }).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Guardar cambios de regla' }).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Agregar envío a domicilio' }).click();
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await expect(page.getByText('Indicá el costo. Si es gratis, poné 0.')).toBeVisible();
+    await expect(page.getByLabel('Costo', { exact: true })).toBeFocused();
+
+    await page.getByRole('radio', { name: /Según la zona/ }).check();
+    await page.getByLabel('Códigos postales', { exact: true }).fill('1499-1000');
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await expect(page.getByText(/está al revés/)).toBeVisible();
   });
 
   test('no muestra el calculador cuando no hay método activo', async ({ page }) => {

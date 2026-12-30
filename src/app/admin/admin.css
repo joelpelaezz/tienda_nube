@@ -2550,27 +2550,6 @@
   min-width: 0;
 }
 
-/* Shipping forms: every field keeps its label once it has a value. */
-.admin-shipping-form {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: var(--nimbus-space-3);
-  align-items: end;
-}
-
-.admin-shipping-form + .admin-shipping-form {
-  padding-top: var(--nimbus-space-4);
-  border-top: 1px solid var(--nimbus-neutral-surface-disabled);
-}
-
-.admin-shipping-form .admin-btn {
-  justify-self: start;
-}
-
-.admin-shipping-form .admin-checkbox-label {
-  min-height: 36px;
-}
-
 .admin-labeled-field {
   display: grid;
   gap: var(--nimbus-space-1);

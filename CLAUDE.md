@@ -101,6 +101,12 @@ Checkout Pro through the Orders API (not preferences). `src/lib/mercadopago.ts` 
 
 `src/app/api/mercadopago/webhook/route.ts` uses the helpers in `src/lib/payment-security.ts`. It verifies the signature, takes an advisory lock per payment, then fetches the order from the provider instead of trusting the notification body. Each payment is recorded once in `order_payments`. Anything unexpected (mismatched amount, chargeback, unknown order) goes to `payment_exceptions` for manual review and still returns 200, while transient failures return 500 so the provider retries.
 
+### Shipping
+
+`src/lib/shipping-rules.ts` holds the only rule for shipping prices (`quoteMethod()`), used by the checkout, `createOrder` and the preview in `/admin/envios`. With zones (`shipping_rules`), the one that covers fewer postal codes wins and `base_cost` is not used; if no zone matches, the method is not offered. `postal_prefix` holds a comma-separated list of codes, prefixes and ranges (`1425,14,1000-1499`), or is empty for the whole country.
+
+The form saves the method and replaces all its zones in one transaction. A method with orders cannot be deleted, because orders only keep its code. There is no pickup type: `needsAddress()` looks for "retiro" in the name.
+
 ### Store settings
 
 Settings are string key/value rows in `settings`, mapped to the typed `StoreSettings` in `src/app/admin/configuracion/actions.ts`. To add one, extend the interface and its default in `getSettings()`; `saveSettings()` derives the snake_case key from the camelCase name. The settings menu is driven by `src/app/admin/configuracion/sections.ts`.

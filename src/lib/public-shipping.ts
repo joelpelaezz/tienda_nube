@@ -12,5 +12,5 @@ export async function getPublicShippingMethods() {
     carrier: shippingMethods.carrier,
     estimatedDays: shippingMethods.estimatedDays,
     position: shippingMethods.position,
-  }).from(shippingMethods).where(eq(shippingMethods.isActive, true)).orderBy(asc(shippingMethods.position));
+  }).from(shippingMethods).where(eq(shippingMethods.isActive, true)).orderBy(asc(shippingMethods.position), asc(shippingMethods.id));
 }
