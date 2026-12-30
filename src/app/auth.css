@@ -7,7 +7,7 @@
   --auth-border: #C4C5C3;
   --auth-border-focus: #043E8C;
   --auth-bg: #f9fafb;
-  --auth-radius: 8px;
+  --auth-radius: 4px;
   --auth-font: 'Montserrat', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
@@ -27,7 +27,7 @@
   background: #fff;
   width: 100%;
   max-width: 400px;
-  border-radius: 16px;
+  border-radius: var(--auth-radius);
   padding: 36px 32px;
   box-shadow: var(--depth-2);
 }

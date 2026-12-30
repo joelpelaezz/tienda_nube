@@ -4,7 +4,8 @@ import Footer from '@/components/Footer';
 import ProductCard from '@/components/ProductCard';
 import CartDrawer from '@/components/CartDrawer';
 import HomeCarousel from '@/components/HomeCarousel';
-import StoreIcon from '@/components/StoreIcon';
+import { SolidIcon } from '@/components/StoreIcon';
+import { SocialIcon } from '@/components/social/SocialLinks';
 import HomeBanner from '@/components/HomeBanner';
 import { getSocialLinks } from '@/lib/social';
 import SocialSection from '@/components/social/SocialSection';
@@ -228,25 +229,16 @@ export default async function HomePage() {
           <div className="container">
             <div className="home-trust-grid">
               <div className="home-trust-item">
-                <span className="home-trust-icon"><StoreIcon name="shipping" /></span>
-                <div>
-                  <h3 className="home-trust-title">Enviamos tu compra</h3>
-                  <p className="home-trust-text">Entregas a todo el país</p>
-                </div>
+                <h3 className="home-trust-title"><SolidIcon name="truck" />Enviamos tu compra</h3>
+                <p className="home-trust-text">Entregas a todo el país</p>
               </div>
               <div className="home-trust-item">
-                <span className="home-trust-icon"><StoreIcon name="card" /></span>
-                <div>
-                  <h3 className="home-trust-title">Pagá como quieras</h3>
-                  <p className="home-trust-text">Tarjetas de crédito o efectivo</p>
-                </div>
+                <h3 className="home-trust-title"><SolidIcon name="payment" />Pagá como quieras</h3>
+                <p className="home-trust-text">Tarjetas de crédito o efectivo</p>
               </div>
               <div className="home-trust-item">
-                <span className="home-trust-icon"><StoreIcon name="shield" /></span>
-                <div>
-                  <h3 className="home-trust-title">Comprá con seguridad</h3>
-                  <p className="home-trust-text">Tus datos siempre protegidos</p>
-                </div>
+                <h3 className="home-trust-title"><SolidIcon name="lock" />Comprá con seguridad</h3>
+                <p className="home-trust-text">Tus datos siempre protegidos</p>
               </div>
             </div>
           </div>
@@ -256,9 +248,9 @@ export default async function HomePage() {
         <section className="home-section">
           <div className="container">
             <h2 className="home-section-title">DESTACADOS</h2>
-            <div className="products-grid">
+            <div className="products-grid products-grid--masonry">
               {featuredProducts.map((product) => (
-                  <ProductCard key={`featured-${product.id}`} {...product} showTransferPayment={showTransferPayment} whatsappNumber={storeSettings.whatsappNumber} />
+                  <ProductCard key={`featured-${product.id}`} {...product} showTransferPayment={showTransferPayment} whatsappNumber={storeSettings.whatsappNumber} masonry />
               ))}
             </div>
             <div className="home-section-action">
@@ -274,15 +266,16 @@ export default async function HomePage() {
           <section className="home-section home-section-alt">
             <div className="container">
               <h2 className="home-section-title">OFERTAS</h2>
-              <div className="products-grid">
+              <div className="products-grid products-grid--masonry">
                 {saleProducts.map((product) => (
-                  <ProductCard key={`sale-${product.id}`} {...product} showTransferPayment={showTransferPayment} whatsappNumber={storeSettings.whatsappNumber} />
+                  <ProductCard key={`sale-${product.id}`} {...product} showTransferPayment={showTransferPayment} whatsappNumber={storeSettings.whatsappNumber} masonry />
                 ))}
               </div>
             </div>
           </section>
         )}
 
+        <div className="home-closing">
         {/* Newsletter + Facebook */}
         <section className="home-newsletter">
           <div className="container">
@@ -300,11 +293,18 @@ export default async function HomePage() {
                   <div className="home-facebook-card">
                     <div className="home-facebook-header">
                       <div className="home-facebook-avatar" aria-hidden="true">{storeName.charAt(0).toUpperCase()}</div>
-                      <div className="home-facebook-name">{storeName}</div>
+                      <div>
+                        <div className="home-facebook-name">{storeName}</div>
+                        <a href={facebook.url} target="_blank" rel="noopener noreferrer" className="home-facebook-like">
+                          <SolidIcon name="like" size={14} />Me gusta
+                        </a>
+                      </div>
                     </div>
-                    <a href={facebook.url} target="_blank" rel="noopener noreferrer" className="home-facebook-link">
-                      Visitá nuestra página →
-                    </a>
+                    <div className="home-facebook-footer">
+                      <a href={facebook.url} target="_blank" rel="noopener noreferrer" className="home-facebook-link">
+                        Visitá nuestra página <SocialIcon id="facebook" />
+                      </a>
+                    </div>
                   </div>
                 </div>
               )}
@@ -313,7 +313,8 @@ export default async function HomePage() {
         </section>
 
         {/* Seguinos */}
-        <SocialSection className="home-follow" titleClassName="home-section-title" />
+        <SocialSection className="home-follow" titleClassName="home-section-title container" />
+        </div>
       </main>
 
       <Footer />

@@ -158,8 +158,10 @@ Notifications are not stored: `src/lib/admin/notifications-data.ts` reads them f
 
 ### Store look and motion
 
-`src/app/globals.css` has the base styles and `src/app/storefront.css`, loaded after it, the depth and motion: three shadow heights (`--depth-1/2/3`), buttons drawn as physical keys (`--key-edge`) and the slanted cut of the product card repeated between sections. There is no animation library.
+The store follows the merchant's original Tiendanube design; the reference is a local, git-ignored screenshot. `src/app/globals.css` has the base styles and `src/app/storefront.css`, loaded after it, that look plus the depth and motion: buttons drawn as physical keys (`--key-face`, `--key-edge`), titles on a thin line, almost square corners and slanted cuts. There is no animation library.
 
+- Product grids are masonry: `ProductCard` with `masonry` measures itself and sets its row span. Columns must be `minmax(0, 1fr)` or a wide photo stretches them.
+- The card button opens the quick shop when a variant has to be chosen first.
 - Scroll effects are CSS only (`animation-timeline: view()`), inside `@supports` and `prefers-reduced-motion: no-preference`; without them everything is simply visible. They move `translate`, because hovering uses `transform`.
 - `CartDrawer` leaves the page on `animationend`, so its closing animation must always exist, even with reduced motion (1 ms).
 

@@ -103,8 +103,8 @@ export default function DatosTiendaPage() {
             style={{ marginTop: '12px' }}
           />
           <ToggleField
-            label="Mostrar teléfono en el encabezado"
-            description="El teléfono ya está disponible en la página de contacto."
+            label="Mostrar teléfono y email en el encabezado"
+            description="También están siempre en la página de contacto y al pie de la tienda."
             checked={values.showPhoneInHeader}
             onChange={(checked) => update('showPhoneInHeader', checked)}
             style={{ marginTop: '16px' }}
