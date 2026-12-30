@@ -15,11 +15,11 @@ type Target = {
 };
 
 const LOCK_KEY = 7_382_914_021;
-const MIGRATION_COUNT = 22;
-const LAST_TIMESTAMP = 1_798_488_518_183;
-// The baseline before 0021. It is the only existing database this runner upgrades.
-const PREVIOUS_MIGRATION_COUNT = 21;
-const PREVIOUS_LAST_TIMESTAMP = 1_792_497_100_143;
+const MIGRATION_COUNT = 23;
+const LAST_TIMESTAMP = 1_798_635_940_005;
+// The baseline before 0022. It is the only existing database this runner upgrades.
+const PREVIOUS_MIGRATION_COUNT = 22;
+const PREVIOUS_LAST_TIMESTAMP = 1_798_488_518_183;
 const REQUIRED_PAYMENT_TABLES = ['order_payments', 'payment_exceptions'];
 const REQUIRED_PUBLIC_TABLES = [
   'accounts', 'categories', 'communication_events', 'contact_messages', 'coupons', 'customers',

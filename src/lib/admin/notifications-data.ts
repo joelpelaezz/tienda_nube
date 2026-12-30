@@ -30,7 +30,8 @@ export async function getNotifications(role: StaffRole, limit = NOTIFICATIONS_PE
   const [pendingOrders, messages, latePayments, exceptions, variants, simpleProducts] = await Promise.all([
     !canSell ? [] : db.select({
       id: orders.id, orderNumber: orders.orderNumber, status: orders.status, total: orders.total, paymentMethod: orders.paymentMethod,
-      firstName: customers.firstName, lastName: customers.lastName, date: orderDate,
+      firstName: sql<string | null>`coalesce(${orders.contactFirstName}, ${customers.firstName})`,
+      lastName: sql<string | null>`coalesce(${orders.contactLastName}, ${customers.lastName})`, date: orderDate,
     }).from(orders).leftJoin(customers, eq(orders.customerId, customers.id))
       .where(inArray(orders.status, canCollect ? ['pending', 'confirmed'] : ['confirmed'])).orderBy(desc(orderDate)).limit(limit),
     !canAnswer ? [] : db.select({ id: contactMessages.id, name: contactMessages.name, message: contactMessages.message, date: contactMessages.createdAt })

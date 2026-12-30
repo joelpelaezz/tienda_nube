@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
 
     // C4-TRACE: one indistinguishable response for absent, unowned, legacy and non-pending orders.
     const [order] = await db
-      .select({ orderNumber: orders.orderNumber, total: orders.total, createdAt: orders.createdAt, email: customers.email, userEmail: users.email })
+      .select({ orderNumber: orders.orderNumber, total: orders.total, createdAt: orders.createdAt, contactEmail: orders.contactEmail, email: customers.email, userEmail: users.email })
       .from(orders)
       .innerJoin(users, eq(users.id, orders.userId))
       .leftJoin(customers, eq(customers.id, orders.customerId))
@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
         orderId,
         orderNumber: order.orderNumber,
         total: order.total,
-        email: order.email || order.userEmail,
+        email: order.contactEmail || order.email || order.userEmail,
         siteUrl: getLinkBase(settings.publicSiteUrl),
         storeName: settings.storeName,
         validity,
