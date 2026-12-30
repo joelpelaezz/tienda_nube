@@ -2,6 +2,10 @@
 
 Estado: **referencia experimental ejecutada hasta 0020; no es equivalencia histórica certificada**. La referencia vive en la base aislada `baseline_candidate_20261031` del contenedor descartable autorizado; la copia histórica hasta 0017 vive en `experiments/baseline-reference/` y no modifica el historial original. No es una estrategia de actualización de bases existentes. El runner permite preflight y reproducción explícita en una base vacía de disposable/preview/desarrollo; un entrypoint manual separado permite una ejecución Production explícitamente confirmada, como se registra en la actualización del 2026-12-05.
 
+## Actualización 2026-12-30: migración 0022
+
+`0022_order_contact` agrega a `orders` cinco columnas opcionales con los datos escritos en cada compra: `contact_first_name`, `contact_last_name`, `contact_email`, `contact_phone` y `shipping_address`. El baseline completo pasa a tener 23 filas y timestamp final `1798635940005`. `apply` actualiza solo una base que coincida exactamente con la versión anterior (22 filas, timestamp `1798488518183`). La migración debe aplicarse en Production antes de publicar el código que usa las columnas.
+
 ## Actualización 2026-12-28: migración 0021
 
 `0021_order_payment_method` agrega la columna opcional `orders.payment_method`. El baseline completo pasa a tener 22 filas y timestamp final `1798488518183`; las menciones a 21 filas más abajo describen la versión anterior. `apply` ahora también actualiza una base que coincida exactamente con esa versión anterior (21 filas, timestamp `1792497100143`, mismas tablas) aplicando solo lo pendiente; cualquier otra base no vacía se sigue rechazando. `preflight` la informa como `previous-baseline-eligible-for-upgrade`. Probado en PostgreSQL 16 con una copia de la base local y con una base vacía. La migración debe aplicarse en Production antes de publicar el código que usa la columna.

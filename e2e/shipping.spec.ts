@@ -24,7 +24,7 @@ test.describe('Envíos', () => {
     await loginAsAdmin(page);
 
     await expect(page.getByText('Cada método y cada regla se guarda con su propio botón')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Guardar cambios del método' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Guardar cambios del método' }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Guardar cambios de regla' }).first()).toBeVisible();
   });
 

@@ -232,6 +232,12 @@ export const orders = pgTable('orders', {
   discount: integer('discount').default(0),  // discount applied in cents
   couponCode: text('coupon_code'),
   notes: text('notes'),
+  // What the buyer typed in this order; null in orders older than these columns.
+  contactFirstName: text('contact_first_name'),
+  contactLastName: text('contact_last_name'),
+  contactEmail: text('contact_email'),
+  contactPhone: text('contact_phone'),
+  shippingAddress: text('shipping_address'),
   postalCode: text('postal_code'),
   shippingMethod: text('shipping_method'),
   shippingCost: integer('shipping_cost').default(0),

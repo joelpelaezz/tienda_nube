@@ -80,7 +80,7 @@ export function getDefaultPrivacy(store: LegalStoreData): string {
 
 ## Qué datos guardamos
 - Tu cuenta: nombre, email y contraseña. La contraseña se guarda cifrada y no podemos verla. Para frenar a quien intente adivinarla, contamos por un rato los intentos de ingreso, con tu email y tu conexión cifrados.
-- Tus pedidos: productos, importes, teléfono, código postal, medio de pago y las notas que escribas.
+- Tus pedidos: productos, importes, nombre, email, teléfono, dirección de entrega, código postal, medio de pago y las notas que escribas.
 - Tus mensajes: lo que nos escribís desde la página de contacto o el Botón de arrepentimiento.
 - Tu suscripción a las novedades, si te anotaste.
 - Datos técnicos básicos para evitar abusos y saber si se usan los botones de WhatsApp.

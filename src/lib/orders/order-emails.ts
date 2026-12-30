@@ -20,7 +20,11 @@ export type OrderEmailData = {
   shippingName: string | null;
   paymentMethod: string | null;
   customerName: string | null;
+  customerLastName: string | null;
   customerEmail: string;
+  customerPhone: string | null;
+  shippingAddress: string | null;
+  postalCode: string | null;
   /** Limit to pay, or null when the order does not expire. */
   deadline: Date | null;
   items: { name: string; variant: string | null; quantity: number; unitPrice: number }[];
@@ -97,7 +101,13 @@ export function buildMerchantEmail(event: MerchantEmailEvent, order: OrderEmailD
     ...renderEmail({
       greeting: 'Hola:',
       intro,
-      lines: getSummary(order),
+      lines: [
+        `Cliente: ${[`${order.customerName ?? ''} ${order.customerLastName ?? ''}`.trim(), order.customerPhone, order.customerEmail].filter(Boolean).join(' · ')}`,
+        ...(order.shippingAddress || order.postalCode
+          ? [`Entrega: ${[order.shippingAddress, order.postalCode && `CP ${order.postalCode}`].filter(Boolean).join(' · ')}`]
+          : []),
+        ...getSummary(order),
+      ],
       button: { label: 'Abrir el pedido', href: `${store.siteUrl}/admin/ventas/${order.id}` },
     }),
   };

@@ -1,8 +1,12 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
+import { getSettings } from '@/app/admin/configuracion/actions';
+import ContactButtons from '@/components/admin/ContactButtons';
+import { getOrderContact, needsAddress } from '@/lib/checkout-contact';
+import { getInitials } from '@/lib/customers';
 import { db } from '@/lib/db';
-import { orders, orderPayments, orderItems, customers, productImages, productVariants } from '@/drizzle/schema';
+import { orders, orderPayments, orderItems, customers, productImages, productVariants, shippingMethods, users } from '@/drizzle/schema';
 import { eq, asc, inArray } from 'drizzle-orm';
 import { getStatusBadgeClass, getStatusLabel } from '@/lib/orders/status';
 import { formatDateTime, formatPrice } from '@/lib/utils/format';
@@ -26,7 +30,7 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
   const order = await db.select().from(orders).where(eq(orders.id, orderId)).then(r => r[0]);
   if (!order) notFound();
 
-  const [items, customer, payments] = await Promise.all([
+  const [items, customer, payments, [shipping], [account], settings] = await Promise.all([
     db.select({
       id: orderItems.id,
       productName: orderItems.productName,
@@ -42,7 +46,15 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
       ? db.select().from(customers).where(eq(customers.id, order.customerId)).then(r => r[0])
       : null,
     db.select().from(orderPayments).where(eq(orderPayments.orderId, orderId)),
+    order.shippingMethod
+      ? db.select({ name: shippingMethods.name }).from(shippingMethods).where(eq(shippingMethods.code, order.shippingMethod)).limit(1)
+      : [],
+    order.userId ? db.select({ email: users.email }).from(users).where(eq(users.id, order.userId)).limit(1) : [],
+    getSettings(),
   ]);
+  const contact = getOrderContact(order, customer);
+  const contactName = contact ? `${contact.firstName} ${contact.lastName}`.trim() : '';
+  const shippingName = shipping?.name ?? order.shippingMethod;
 
   // Fetch images for order items
   const productIds = items.map(i => i.productId).filter(Boolean) as number[];
@@ -148,25 +160,46 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
           {/* Customer */}
           <div className="admin-card">
             <h3 className="admin-detail-section-title">Cliente</h3>
-            {customer ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--nimbus-space-3)', marginBottom: 'var(--nimbus-space-4)' }}>
-                <div className="admin-detail-customer-avatar">
-                  {customer.firstName[0]}{customer.lastName[0]}
-                </div>
-                <div>
-                  <div className="admin-detail-customer-name">
-                    {can(role, 'customers') ? (
-                      <Link href={`/admin/clientes/${customer.id}`} className="admin-productos-product-link">
-                        {customer.firstName} {customer.lastName}
-                      </Link>
-                    ) : `${customer.firstName} ${customer.lastName}`}
+            {contact ? (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--nimbus-space-3)', marginBottom: 'var(--nimbus-space-4)' }}>
+                  <div className="admin-detail-customer-avatar" aria-hidden="true">{getInitials(contact.firstName, contact.lastName)}</div>
+                  <div>
+                    <div className="admin-detail-customer-name">
+                      {customer && can(role, 'customers')
+                        ? <Link href={`/admin/clientes/${customer.id}`} className="admin-productos-product-link">{contactName}</Link>
+                        : contactName}
+                    </div>
+                    <div className="admin-detail-customer-email">{contact.email || 'Sin email'}</div>
                   </div>
-                  <div className="admin-detail-customer-email">{customer.email || 'Sin email'}</div>
                 </div>
-              </div>
+                <div className="admin-detail-row">
+                  <span className="admin-detail-row-label">Teléfono</span>
+                  <span className="admin-detail-row-value admin-customer-value">{contact.phone || '—'}</span>
+                </div>
+                {account && account.email.toLowerCase() !== contact.email?.toLowerCase() && (
+                  <div className="admin-detail-row">
+                    <span className="admin-detail-row-label">Compró con la cuenta</span>
+                    <span className="admin-detail-row-value admin-customer-value">{account.email}</span>
+                  </div>
+                )}
+                <ContactButtons name={contactName} firstName={contact.firstName} email={contact.email} phone={contact.phone} storeName={settings.storeName || 'Tendencia Shop'} />
+              </>
             ) : (
               <p className="admin-detail-row-value--muted">Sin cliente asignado</p>
             )}
+          </div>
+
+          {/* Delivery */}
+          <div className="admin-card">
+            <h3 className="admin-detail-section-title">Entrega</h3>
+            {([['Dirección', order.shippingAddress], ['Código postal', order.postalCode], ['Envío', shippingName]] as const).map(([label, value]) => (
+              <div key={label} className="admin-detail-row">
+                <span className="admin-detail-row-label">{label}</span>
+                <span className="admin-detail-row-value admin-customer-value">{value || '—'}</span>
+              </div>
+            ))}
+            {!order.shippingAddress && needsAddress(shippingName) && <p className="admin-field-help">Este pedido no tiene dirección: pedísela al cliente antes de enviarlo.</p>}
           </div>
 
           {/* Payment info */}

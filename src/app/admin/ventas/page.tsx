@@ -30,7 +30,10 @@ async function getOrdersData(page: number, perPage: number, search: string, stat
         ilike(orders.orderNumber, `%${search}%`),
         ilike(customers.firstName, `%${search}%`),
         ilike(customers.lastName, `%${search}%`),
-        ilike(customers.email, `%${search}%`)
+        ilike(customers.email, `%${search}%`),
+        ilike(orders.contactFirstName, `%${search}%`),
+        ilike(orders.contactLastName, `%${search}%`),
+        ilike(orders.contactEmail, `%${search}%`)
       )
     );
   }
@@ -46,9 +49,8 @@ async function getOrdersData(page: number, perPage: number, search: string, stat
       total: orders.total,
       paymentMethod: orders.paymentMethod,
       createdAt: orders.createdAt,
-      customerFirstName: customers.firstName,
-      customerLastName: customers.lastName,
-      customerEmail: customers.email,
+      customerFirstName: sql<string | null>`coalesce(${orders.contactFirstName}, ${customers.firstName})`,
+      customerLastName: sql<string | null>`coalesce(${orders.contactLastName}, ${customers.lastName})`,
     })
       .from(orders)
       .leftJoin(customers, eq(orders.customerId, customers.id))

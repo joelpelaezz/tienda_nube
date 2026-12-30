@@ -4,6 +4,7 @@ import { after } from 'next/server';
 import { asc, eq } from 'drizzle-orm';
 import { getSettings } from '@/app/admin/configuracion/actions';
 import { customers, orderItems, orders, productVariants, shippingMethods, users } from '@/drizzle/schema';
+import { getOrderContact } from '@/lib/checkout-contact';
 import { db } from '@/lib/db';
 import { isEmailConfigured, sendEmail, type EmailMessage } from '@/lib/email';
 import { getLinkBase } from '@/lib/site-url';
@@ -21,7 +22,9 @@ async function loadOrder(orderId: number) {
       .select({
         id: orders.id, orderNumber: orders.orderNumber, total: orders.total, discount: orders.discount, shippingCost: orders.shippingCost,
         shippingName: shippingMethods.name, paymentMethod: orders.paymentMethod, createdAt: orders.createdAt,
-        customerName: customers.firstName, customerEmail: customers.email, userEmail: users.email,
+        contactFirstName: orders.contactFirstName, contactLastName: orders.contactLastName, contactEmail: orders.contactEmail, contactPhone: orders.contactPhone,
+        shippingAddress: orders.shippingAddress, postalCode: orders.postalCode, userEmail: users.email,
+        customer: { firstName: customers.firstName, lastName: customers.lastName, email: customers.email, phone: customers.phone },
       })
       .from(orders)
       .leftJoin(customers, eq(customers.id, orders.customerId))
@@ -52,8 +55,11 @@ async function sendAll(requests: OrderEmailRequest[]) {
   for (const { orderId, customer, merchant } of requests) {
     const order = await loadOrder(orderId);
     if (!order) continue;
-    const customerEmail = order.customerEmail || order.userEmail || '';
-    const data = { ...order, customerEmail, deadline: getPaymentDeadline(order.createdAt, settings.orderExpiryDays) };
+    const contact = getOrderContact(order, order.customer);
+    const customerEmail = contact?.email || order.userEmail || '';
+    const data = {
+      ...order, customerEmail, customerName: contact?.firstName ?? null, customerLastName: contact?.lastName ?? null, customerPhone: contact?.phone ?? null, deadline: getPaymentDeadline(order.createdAt, settings.orderExpiryDays),
+    };
     if (merchant && settings.orderEmailsMerchant) {
       const message = buildMerchantEmail(merchant, data, store);
       if (message) await send(message);

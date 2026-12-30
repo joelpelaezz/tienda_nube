@@ -34,13 +34,13 @@ E2E specs need a seeded local database and an admin user (`admin@tienda.com` / `
 
 The schema is `src/drizzle/schema.ts` and migrations are in `src/drizzle/migrations`. The root `drizzle/` folder is a stale, git-ignored leftover, and the README's structure section still describes it.
 
-Existing migrations and their journal are frozen history: do not edit or reorder them. Several were written by hand (including data backfills), and some snapshots are missing. `0021_snapshot.json` is the base for the next `db:generate`.
+Existing migrations and their journal are frozen history: do not edit or reorder them. Several were written by hand (including data backfills), and some snapshots are missing. `0022_snapshot.json` is the base for the next `db:generate`.
 
-Empty remote databases are created by a guarded baseline runner instead of `db:migrate`. It replays corrected copies of `0000`–`0017` from `experiments/baseline-reference/`, then the real `0018`–`0021`. Read `BASELINE-CANDIDATE.md` before touching any of this:
+Empty remote databases are created by a guarded baseline runner instead of `db:migrate`. It replays corrected copies of `0000`–`0017` from `experiments/baseline-reference/`, then the real `0018`–`0022`. Read `BASELINE-CANDIDATE.md` before touching any of this:
 
 - `npm run build` triggers `prebuild` → `scripts/baseline-preview.ts`, which writes to the database only when `VERCEL_ENV=preview` and `BASELINE_PREVIEW_APPLY=1`.
 - `scripts/baseline-production.ts` is manual only. Never connect it to a build, and never persist `BASELINE_PRODUCTION_APPLY` in Vercel.
-- The runner checks for an exact number of migrations and a fixed final timestamp. It also upgrades a database that is exactly one known version behind (21 → 22, `0021_order_payment_method`). Adding a migration means updating those constants.
+- The runner checks for an exact number of migrations and a fixed final timestamp. It also upgrades a database that is exactly one known version behind (22 → 23, `0022_order_contact`). Adding a migration means updating those constants.
 
 `src/lib/db-config.ts` falls back to the local database only outside production and Vercel deployments; elsewhere a missing `POSTGRES_URL` throws on purpose.
 
@@ -140,6 +140,7 @@ Notifications are not stored: `src/lib/admin/notifications-data.ts` reads them f
 
 - Message statuses and their dates change only through `getMessageStatusChange()` in `src/lib/messages.ts`. A message is marked as read from the browser, never while rendering, because links are prefetched.
 - Customers are matched by email ignoring capitals (`createOrder`, `saveCustomer`, the inbox).
+- What the buyer typed (name, email, phone, address) is saved in each order; `createOrder` links an existing customer record but never changes it, because nobody proves they own the email. Read it with `getOrderContact()` (`src/lib/checkout-contact.ts`), which falls back to the customer record in older orders. The address is required when a shipping method is chosen, except those whose name says "retiro".
 - Emails go through Resend (`src/lib/email.ts`): password recovery and orders. The order texts and the rule for each status are in `src/lib/orders/order-emails.ts`; `queueOrderEmails()` sends them after the answer. Call it from every path that changes an order's status, once the transaction ended. The merchant can turn them off in the checkout options. Replies to messages open the merchant's own mail or WhatsApp. Build those links with `src/lib/contact-links.ts`, which completes Argentine phone numbers.
 - Search text with `matchesText()` / `matchesDigits()` (`src/lib/db-search.ts`), and show dates with `formatDate()` / `formatDateTime()`: the server runs in UTC.
 

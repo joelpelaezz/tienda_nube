@@ -3,7 +3,7 @@ import { buildCustomerEmail, buildMerchantEmail, getCustomerEmailEvent, isDelive
 
 const order: OrderEmailData = {
   id: 42, orderNumber: 'TS-42', total: 150050, discount: 10000, shippingCost: 20000, shippingName: 'Correo', paymentMethod: 'mercadopago',
-  customerName: 'Ana', customerEmail: 'ana@mail.com', deadline: null,
+  customerName: 'Ana', customerLastName: 'Pérez', customerEmail: 'ana@mail.com', customerPhone: '3815551234', shippingAddress: 'Mitre 500', postalCode: '4000', deadline: null,
   items: [{ name: 'Termo <b>', variant: 'Rojo', quantity: 2, unitPrice: 70025 }],
 };
 const store = { storeName: 'Mi Tienda', storeEmail: 'ventas@tienda.com', siteUrl: 'https://tienda.test' };
@@ -78,5 +78,15 @@ describe('isDeliverable', () => {
   it('skips missing addresses and the test buyers of Mercado Pago', () => {
     expect(isDeliverable('ana@mail.com')).toBe(true);
     for (const value of [null, '', 'ana', 'prueba@testuser.com', 'PRUEBA@TESTUSER.COM']) expect(isDeliverable(value)).toBe(false);
+  });
+});
+
+describe('delivery details', () => {
+  it('reach the merchant, but not the typed email, which may belong to somebody else', () => {
+    const { text } = buildMerchantEmail('paid', order, store)!;
+    expect(text).toContain('Cliente: Ana Pérez · 3815551234 · ana@mail.com');
+    expect(text).toContain('Entrega: Mitre 500 · CP 4000');
+    expect(buildCustomerEmail('paid', order, store).text).not.toMatch(/Mitre|3815551234/);
+    expect(buildMerchantEmail('paid', { ...order, shippingAddress: null, postalCode: null }, store)!.text).not.toContain('Entrega:');
   });
 });

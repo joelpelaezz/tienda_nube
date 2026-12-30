@@ -15,6 +15,7 @@ import { useCartStore } from '@/lib/store';
 import { createOrder, getCartPrices, validateCoupon, type CouponValidation } from './actions';
 import { PAYMENT_METHOD_LABELS, getCheckoutMethods, getCheckoutTotals, type CheckoutPaymentMethod } from '@/lib/checkout-totals';
 import { formatPrice } from '@/lib/utils/format';
+import { getAddressError, needsAddress, splitName } from '@/lib/checkout-contact';
 import { openMercadoPago } from '@/lib/open-mercadopago';
 import TrackedWhatsAppLink from '@/components/TrackedWhatsAppLink';
 
@@ -23,6 +24,8 @@ const STEPS = [
   { id: 'data', label: 'Datos' },
   { id: 'payment', label: 'Pago' },
 ];
+
+const EMPTY_FORM = { firstName: '', lastName: '', email: '', phone: '', address: '', notes: '', postalCode: '' };
 
 type ShippingQuote = {
   methodCode: string;
@@ -45,7 +48,7 @@ async function fetchShippingQuotes(postalCode: string, subtotal: number): Promis
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const { status: sessionStatus } = useSession();
+  const { data: session, status: sessionStatus } = useSession();
   const { items, clearCart, updatePrices } = useCartStore();
   const [step, setStep] = useState<'form' | 'payment'>('form');
   const [loading, setLoading] = useState(false);
@@ -96,15 +99,9 @@ export default function CheckoutPage() {
     whatsappMessageTemplate: '¡Hola! Quiero consultar sobre mi pedido:',
     paymentMethods: [],
   });
-  const [form, setForm] = useState({
-    firstName: '',
-    lastName: '',
-    email: '',
-    phone: '',
-    address: '',
-    notes: '',
-    postalCode: '',
-  });
+  // The account fills in the name and email until the buyer changes them: the order may be for somebody else.
+  const [edits, setEdits] = useState<Partial<typeof EMPTY_FORM>>({});
+  const form = { ...EMPTY_FORM, ...splitName(session?.user?.name), email: session?.user?.email ?? '', ...edits };
 
   const availableMethods = getCheckoutMethods(storeSettings.paymentMethods.map((method) => method.id), storeSettings);
   const paymentMethod = chosenMethod && availableMethods.includes(chosenMethod) ? chosenMethod : availableMethods[0] ?? null;
@@ -246,6 +243,11 @@ export default function CheckoutPage() {
       setError('Por favor completá los campos obligatorios');
       return;
     }
+    const addressError = getAddressError(form.address, selectedShippingQuote?.methodName);
+    if (addressError) {
+      setError(addressError);
+      return;
+    }
 
     setLoading(true);
     setError('');
@@ -295,8 +297,8 @@ export default function CheckoutPage() {
     }
   };
 
-  const updateForm = (field: string, value: string) => {
-    setForm((prev) => ({ ...prev, [field]: value }));
+  const updateForm = (field: keyof typeof EMPTY_FORM, value: string) => {
+    setEdits((prev) => ({ ...prev, [field]: value }));
   };
 
   if (redirecting) {
@@ -461,6 +463,7 @@ export default function CheckoutPage() {
                       onChange={(e) => updateForm('firstName', e.target.value)}
                       required
                       placeholder="Juan"
+                      autoComplete="given-name"
                     />
                   </div>
 
@@ -473,6 +476,7 @@ export default function CheckoutPage() {
                       onChange={(e) => updateForm('lastName', e.target.value)}
                       required
                       placeholder="Pérez"
+                      autoComplete="family-name"
                     />
                   </div>
 
@@ -485,6 +489,7 @@ export default function CheckoutPage() {
                       onChange={(e) => updateForm('email', e.target.value)}
                       required
                       placeholder="juan@ejemplo.com"
+                      autoComplete="email"
                     />
                   </div>
 
@@ -496,6 +501,7 @@ export default function CheckoutPage() {
                       value={form.phone}
                       onChange={(e) => updateForm('phone', e.target.value)}
                       placeholder="3812345678"
+                      autoComplete="tel"
                       required={storeSettings.checkoutRequirePhone}
                     />
                   </div>
@@ -505,14 +511,22 @@ export default function CheckoutPage() {
                   <h2 className="ch-subtitle">Entrega</h2>
 
                   <div className="ch-field-group">
-                    <label className="ch-label">Dirección / CP</label>
+                    <label className="ch-label" htmlFor="checkout-address">
+                      Dirección de entrega {needsAddress(selectedShippingQuote?.methodName) ? '*' : '(opcional)'}
+                    </label>
                     <input
+                      id="checkout-address"
                       type="text"
+                      maxLength={300}
+                      autoComplete="street-address"
+                      required={needsAddress(selectedShippingQuote?.methodName)}
+                      aria-describedby="checkout-address-hint"
                       className="ch-input"
                       value={form.address}
                       onChange={(e) => updateForm('address', e.target.value)}
-                      placeholder="Av. Mitre 500, San Miguel de Tucumán"
+                      placeholder="Av. Mitre 500, 2° B, San Miguel de Tucumán, Tucumán"
                     />
+                    <p id="checkout-address-hint" className="ch-payment-hint">Calle y número, piso o departamento, localidad y provincia.</p>
                   </div>
 
                   <div className="ch-field-group">

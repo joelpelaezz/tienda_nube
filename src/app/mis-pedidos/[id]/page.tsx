@@ -114,6 +114,7 @@ export default async function MyOrderPage({ params }: { params: Promise<{ id: st
           )}
           <div className="my-orders-amounts-total"><dt>Total</dt><dd>{formatPrice(order.total)}</dd></div>
           {isCheckoutPaymentMethod(order.paymentMethod) && <div><dt>Medio de pago</dt><dd>{PAYMENT_METHOD_LABELS[order.paymentMethod]}</dd></div>}
+          {order.shippingAddress && <div><dt>Entrega</dt><dd>{order.shippingAddress}</dd></div>}
         </dl>
       </section>
 

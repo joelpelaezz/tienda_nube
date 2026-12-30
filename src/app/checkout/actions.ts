@@ -12,6 +12,7 @@ import { requireSellableUnitPrice, validateCouponRecord, type CouponValidationRe
 import { parsePositiveId } from '@/lib/payment-security';
 import { getCheckoutMethods, getCheckoutTotals, type CheckoutPaymentMethod } from '@/lib/checkout-totals';
 import { getStorePaymentMethods } from '@/lib/store-payments';
+import { getAddressError, validateContact } from '@/lib/checkout-contact';
 import { queueOrderEmails } from '@/lib/orders/send-order-emails';
 
 // C4-TRACE: order totals use sellable DB prices and coupons are revalidated under a transaction row lock.
@@ -160,9 +161,9 @@ async function placeOrder(
 
   // C4-TRACE: checkout requirements configured by the admin are enforced server-side.
   const checkoutOptions = await getSettings();
-  if (checkoutOptions.checkoutRequirePhone && !formData.phone?.trim()) {
-    throw new CheckoutError('Ingresá tu teléfono de contacto');
-  }
+  const checkedContact = validateContact(formData, { requirePhone: checkoutOptions.checkoutRequirePhone });
+  if (!checkedContact.ok) throw new CheckoutError(checkedContact.error);
+  const contact = checkedContact.values;
   if (checkoutOptions.checkoutNoteEnabled && checkoutOptions.checkoutNoteRequired && !formData.notes?.trim()) {
     throw new CheckoutError('Completá las notas del pedido');
   }
@@ -206,30 +207,24 @@ async function placeOrder(
   const orderNumber = `TS-${Date.now()}`;
 
   // ── Find or create customer ──
+  // C4-TRACE: nobody proves they own the typed email, so an existing record is linked but never
+  // changed. What was typed for this purchase is saved in the order itself.
   let customerId: number | undefined;
-  const customerEmail = formData.email?.trim().toLowerCase();
-  if (customerEmail) {
-    const existing = await db
-      .select({ id: customers.id })
-      .from(customers)
-      .where(eq(sql`lower(${customers.email})`, customerEmail))
-      .orderBy(customers.id)
-      .limit(1);
+  const existing = await db
+    .select({ id: customers.id })
+    .from(customers)
+    .where(eq(sql`lower(${customers.email})`, contact.email))
+    .orderBy(customers.id)
+    .limit(1);
 
-    if (existing[0]) {
-      customerId = existing[0].id;
-    } else {
-      const [newCustomer] = await db
-        .insert(customers)
-        .values({
-          firstName: formData.firstName,
-          lastName: formData.lastName,
-          email: customerEmail,
-          phone: formData.phone || null,
-        })
-        .returning({ id: customers.id });
-      customerId = newCustomer?.id;
-    }
+  if (existing[0]) {
+    customerId = existing[0].id;
+  } else {
+    const [newCustomer] = await db
+      .insert(customers)
+      .values({ firstName: contact.firstName, lastName: contact.lastName, email: contact.email, phone: contact.phone })
+      .returning({ id: customers.id });
+    customerId = newCustomer?.id;
   }
 
   return await db.transaction(async (tx) => {
@@ -260,6 +255,8 @@ async function placeOrder(
       const quotes = await getShippingQuotes(formData.postalCode, subtotal - discount);
       const selectedQuote = quotes.find((quote) => quote.methodCode === formData.shippingMethod);
       if (!selectedQuote) throw new CheckoutError('El medio de envío seleccionado ya no está disponible');
+      const addressError = getAddressError(contact.address, selectedQuote.methodName);
+      if (addressError) throw new CheckoutError(addressError);
       shippingCost = selectedQuote.cost;
     }
 
@@ -333,6 +330,11 @@ async function placeOrder(
         total,
         discount,
         couponCode,
+        contactFirstName: contact.firstName,
+        contactLastName: contact.lastName,
+        contactEmail: contact.email,
+        contactPhone: contact.phone,
+        shippingAddress: contact.address,
          notes: formData.notes || null,
          postalCode: formData.postalCode || null,
          shippingMethod: formData.shippingMethod || null,
