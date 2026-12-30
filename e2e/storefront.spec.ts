@@ -66,3 +66,15 @@ test('las tarjetas no se pisan ni se salen de la pantalla', async ({ page }) => 
     }), { message: `${width} px` }).toBe(0);
   }
 });
+
+test('el banner ocupa todo el ancho, también en pantallas grandes', async ({ page }) => {
+  for (const width of [390, 1366, 2560]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    const slide = page.locator('.home-carousel-slide-active');
+    await expect(slide.locator('img')).toHaveCount(1);
+    const box = await slide.boundingBox();
+    expect(box?.width, `${width} px`).toBeGreaterThan(width - 20);
+    expect((box?.width ?? 0) / (box?.height ?? 1)).toBeCloseTo(32 / 15, 1);
+  }
+});
