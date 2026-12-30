@@ -78,6 +78,8 @@ export default function Header() {
     </a>
   ) : promoContent(mobile);
 
+  const isAt = (path: string) => (path === '/' ? pathname === '/' : pathname.startsWith(path)) ? 'page' as const : undefined;
+
   const getPageName = () => {
     if (pathname === '/') return 'INICIO';
     if (pathname.startsWith('/productos')) return 'PRODUCTOS';
@@ -140,9 +142,9 @@ export default function Header() {
               />
             </Link>
             <nav className="flex items-center space-x-8">
-              <Link href="/" className="header-nav-link">Inicio</Link>
-              <Link href="/productos/" className="header-nav-link">Productos</Link>
-              <Link href="/contacto/" className="header-nav-link">Contacto</Link>
+              <Link href="/" className="header-nav-link" aria-current={isAt('/')}>Inicio</Link>
+              <Link href="/productos/" className="header-nav-link" aria-current={isAt('/productos')}>Productos</Link>
+              <Link href="/contacto/" className="header-nav-link" aria-current={isAt('/contacto')}>Contacto</Link>
             </nav>
             <div className="flex items-center space-x-4">
               <div className="header-search">
@@ -170,7 +172,7 @@ export default function Header() {
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
                 </svg>
-                {itemCount > 0 && <span className="header-cart-count">{itemCount}</span>}
+                {itemCount > 0 && <span key={itemCount} className="header-cart-count">{itemCount}</span>}
                 <span className="text-sm font-semibold">
                   {formatPrice(items.reduce((sum, item) => sum + item.price * item.quantity, 0))}
                 </span>
@@ -184,13 +186,13 @@ export default function Header() {
       <header className="md:hidden">
         {/* Fila 1: Hamburguesa | Nombre pagina | Buscar */}
         <div className="header-mobile-top">
-          <button onClick={() => setIsMenuOpen(!isMenuOpen)} className="header-mobile-hamburger">
+          <button onClick={() => setIsMenuOpen(!isMenuOpen)} className="header-mobile-hamburger" aria-label={isMenuOpen ? 'Cerrar el menú' : 'Abrir el menú'} aria-expanded={isMenuOpen}>
             <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d={isMenuOpen ? 'M6 18L18 6M6 6l12 12' : 'M4 6h16M4 12h16M4 18h16'} />
             </svg>
           </button>
           <span className="header-mobile-page-name">{getPageName()}</span>
-          <button onClick={() => setIsSearchOpen(!isSearchOpen)} className="header-mobile-search">
+          <button onClick={() => setIsSearchOpen(!isSearchOpen)} className="header-mobile-search" aria-label="Buscar" aria-expanded={isSearchOpen}>
             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
@@ -267,13 +269,13 @@ export default function Header() {
 
         {/* Barra inferior: INICIO | PRODUCTOS | CARRITO */}
         <nav className="header-mobile-bottom">
-          <Link href="/" className="header-mobile-bottom-item">
+          <Link href="/" className="header-mobile-bottom-item" aria-current={isAt('/')}>
             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
             </svg>
             <span>INICIO</span>
           </Link>
-          <Link href="/productos/" className="header-mobile-bottom-item">
+          <Link href="/productos/" className="header-mobile-bottom-item" aria-current={isAt('/productos')}>
             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
             </svg>
@@ -284,7 +286,7 @@ export default function Header() {
               <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
               </svg>
-              {itemCount > 0 && <span className="header-mobile-cart-badge">{itemCount}</span>}
+              {itemCount > 0 && <span key={itemCount} className="header-mobile-cart-badge">{itemCount}</span>}
             </div>
             <span>CARRITO</span>
           </button>

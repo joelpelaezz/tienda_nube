@@ -1,7 +1,7 @@
 'use client';
 
 import { formatPrice } from '@/lib/utils/format';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useCartStore } from '@/lib/store';
 import { getCheckoutTotals } from '@/lib/checkout-totals';
 import Image from 'next/image';
@@ -9,6 +9,10 @@ import Link from 'next/link';
 
 export default function CartDrawer() {
   const { items, isOpen, closeCart, removeItem, updateQuantity, updateAvailableStock, getTotal } = useCartStore();
+  // Stays on the page until the closing animation ends.
+  const [isMounted, setIsMounted] = useState(isOpen);
+  if (isOpen && !isMounted) setIsMounted(true);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
   const [availabilityError, setAvailabilityError] = useState(false);
   const [transferConfig, setTransferConfig] = useState<{ active: boolean; discountPercent: number | null }>({
@@ -79,28 +83,53 @@ export default function CartDrawer() {
     return () => controller.abort();
   }, [isOpen, itemIdentity, updateAvailableStock]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const opener = document.activeElement as HTMLElement | null;
+    closeButtonRef.current?.focus({ preventScroll: true });
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeCart();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      opener?.focus({ preventScroll: true });
+    };
+  }, [isOpen, closeCart]);
+
   const hasUnavailableItems = items.some((item) => (
     item.availableStock != null && (item.availableStock === 0 || item.quantity > item.availableStock)
   ));
   const transferTotal = getCheckoutTotals(items, { method: 'transferencia', transferDiscountPercent: transferConfig.discountPercent }).total;
 
-  if (!isOpen) return null;
+  if (!isMounted) return null;
 
   return (
     <>
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/40 z-[101] transition-opacity"
+        className={`cart-backdrop fixed inset-0 bg-black/40 z-[101] ${isOpen ? '' : 'cart-backdrop--closing'}`}
         onClick={closeCart}
       />
 
       {/* Drawer */}
-      <div className="fixed right-0 top-0 h-full w-full max-w-md bg-white z-[101] shadow-2xl flex flex-col">
+      <div
+        className={`cart-panel fixed right-0 top-0 h-full w-full max-w-md bg-white z-[101] flex flex-col ${isOpen ? '' : 'cart-panel--closing'}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Carrito de compras"
+        inert={!isOpen}
+        onAnimationEnd={(event) => {
+          if (!isOpen && event.target === event.currentTarget) setIsMounted(false);
+        }}
+      >
         {/* Header */}
         <div className="flex items-center justify-between p-5 border-b border-gray-100">
           <h2 className="text-base font-bold tracking-widest uppercase">Carrito de compras</h2>
           <button
+            ref={closeButtonRef}
             onClick={closeCart}
+            aria-label="Cerrar el carrito"
             className="text-gray-400 hover:text-gray-700 transition-colors p-1"
           >
             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">

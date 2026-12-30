@@ -4,6 +4,7 @@ import Footer from '@/components/Footer';
 import ProductCard from '@/components/ProductCard';
 import CartDrawer from '@/components/CartDrawer';
 import HomeCarousel from '@/components/HomeCarousel';
+import StoreIcon from '@/components/StoreIcon';
 import HomeBanner from '@/components/HomeBanner';
 import { getSocialLinks } from '@/lib/social';
 import SocialSection from '@/components/social/SocialSection';
@@ -227,19 +228,25 @@ export default async function HomePage() {
           <div className="container">
             <div className="home-trust-grid">
               <div className="home-trust-item">
-                <span className="home-trust-icon">📦</span>
-                <h3 className="home-trust-title">Enviamos tu compra</h3>
-                <p className="home-trust-text">Entregas a todo el país</p>
+                <span className="home-trust-icon"><StoreIcon name="shipping" /></span>
+                <div>
+                  <h3 className="home-trust-title">Enviamos tu compra</h3>
+                  <p className="home-trust-text">Entregas a todo el país</p>
+                </div>
               </div>
               <div className="home-trust-item">
-                <span className="home-trust-icon">💳</span>
-                <h3 className="home-trust-title">Pagá como quieras</h3>
-                <p className="home-trust-text">Tarjetas de crédito o efectivo</p>
+                <span className="home-trust-icon"><StoreIcon name="card" /></span>
+                <div>
+                  <h3 className="home-trust-title">Pagá como quieras</h3>
+                  <p className="home-trust-text">Tarjetas de crédito o efectivo</p>
+                </div>
               </div>
               <div className="home-trust-item">
-                <span className="home-trust-icon">🔒</span>
-                <h3 className="home-trust-title">Comprá con seguridad</h3>
-                <p className="home-trust-text">Tus datos siempre protegidos</p>
+                <span className="home-trust-icon"><StoreIcon name="shield" /></span>
+                <div>
+                  <h3 className="home-trust-title">Comprá con seguridad</h3>
+                  <p className="home-trust-text">Tus datos siempre protegidos</p>
+                </div>
               </div>
             </div>
           </div>
