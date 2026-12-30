@@ -70,8 +70,6 @@ export default function WhatsAppPage() {
       title="Botón de WhatsApp"
       description="El número de WhatsApp y dónde se muestra en tu tienda."
       onSave={handleSave}
-      helpText="¿Cómo agregar el botón de WhatsApp en mi tienda?"
-      helpHref="https://ayuda.tiendanube.com/es_ES/comunicacion/como-configurar-el-boton-de-whatsapp-en-mis-productos"
     >
       <div className="admin-card">
         <div className="admin-card-header">

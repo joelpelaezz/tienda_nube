@@ -9,8 +9,6 @@ type ConfigSectionShellProps = {
   description: string;
   onSave: () => Promise<void>;
   saveLabel?: string;
-  helpText?: string;
-  helpHref?: string;
   children: React.ReactNode;
 };
 
@@ -19,8 +17,6 @@ export default function ConfigSectionShell({
   description,
   onSave,
   saveLabel = 'Guardar cambios',
-  helpText,
-  helpHref,
   children,
 }: ConfigSectionShellProps) {
   const [saving, setSaving] = useState(false);
@@ -64,11 +60,6 @@ export default function ConfigSectionShell({
           </button>
           {saved && <span className="admin-save-confirm">✓ Cambios guardados</span>}
         </div>
-        {helpText && helpHref && (
-          <a className="config-section-help" href={helpHref} target="_blank" rel="noopener noreferrer">
-            {helpText}
-          </a>
-        )}
       </div>
     </div>
   );

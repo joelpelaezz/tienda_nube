@@ -149,7 +149,7 @@ export default function ImageField({ images, productName, uploads, error, onImag
       <details className="pf-url">
         <summary>Agregar desde una dirección web</summary>
         <div className="pf-inline">
-          <input type="url" className="admin-input" aria-label="Dirección de la foto" placeholder="https://dcdn-us.mitiendanube.com/…" value={url}
+          <input type="url" className="admin-input" aria-label="Dirección de la foto" placeholder="https://…" value={url}
             onChange={(event) => setUrl(event.target.value)}
             onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addUrl(); } }} />
           <button type="button" className="admin-btn admin-btn-secondary" onClick={addUrl} disabled={!url.trim()}>Agregar</button>

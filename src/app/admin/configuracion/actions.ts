@@ -8,8 +8,10 @@ import { requirePermission } from '@/lib/auth';
 import { isMercadoPagoConfigured } from '@/lib/mercadopago';
 import { DEFAULT_TRACKING_MESSAGE } from '@/lib/checkout-messages';
 import { getDefaultSiteUrl, normalizeSiteUrl } from '@/lib/site-url';
+import { normalizeAnalyticsId, normalizeSiteVerification } from '@/lib/analytics';
 import { getAliasError, getCbuError, normalizeCbu } from '@/lib/bank-transfer';
 import { parseOrderExpiryDays } from '@/lib/orders/expiry';
+import { getPaymentLogo } from '@/lib/payment-logos';
 import { SOCIAL_NETWORKS, normalizeSocialUrl } from '@/lib/social';
 import {
   DEFAULT_HOME_CAROUSEL_SLIDES,
@@ -70,6 +72,11 @@ export interface StoreSettings {
   legalTaxId: string;
   legalTermsText: string;
   legalPrivacyText: string;
+  // Google. The verification code and the texts are for the home page.
+  googleAnalyticsId: string;
+  googleSiteVerification: string;
+  homeSeoTitle: string;
+  homeSeoDescription: string;
   // Bank transfer. Only shown to the buyer of a transfer order.
   bankTransferHolder: string;
   bankTransferAlias: string;
@@ -129,6 +136,10 @@ export async function getSettings(): Promise<StoreSettings> {
     legalTaxId: map['legal_tax_id'] || '',
     legalTermsText: map['legal_terms_text'] || '',
     legalPrivacyText: map['legal_privacy_text'] || '',
+    googleAnalyticsId: map['google_analytics_id'] || '',
+    googleSiteVerification: map['google_site_verification'] || '',
+    homeSeoTitle: map['home_seo_title'] || 'Tendencia Shop - Tu estilo capibara, nuestra tendencia',
+    homeSeoDescription: map['home_seo_description'] || 'Descubrí nuestra colección de productos capibara. Envíos a todo el país.',
     bankTransferHolder: map['bank_transfer_holder'] || '',
     bankTransferAlias: map['bank_transfer_alias'] || '',
     bankTransferCbu: map['bank_transfer_cbu'] || '',
@@ -147,6 +158,16 @@ export async function saveSettings(data: Partial<StoreSettings>): Promise<void> 
     values[key] = url;
   }
   if (values.orderExpiryDays !== undefined) values.orderExpiryDays = parseOrderExpiryDays(values.orderExpiryDays);
+  if (values.googleAnalyticsId !== undefined) {
+    const { value, error } = normalizeAnalyticsId(values.googleAnalyticsId);
+    if (error) throw new Error(error);
+    values.googleAnalyticsId = value;
+  }
+  if (values.googleSiteVerification !== undefined) {
+    const { value, error } = normalizeSiteVerification(values.googleSiteVerification);
+    if (error) throw new Error(error);
+    values.googleSiteVerification = value;
+  }
   if (values.bankTransferAlias !== undefined) values.bankTransferAlias = values.bankTransferAlias.trim();
   if (values.bankTransferCbu !== undefined) values.bankTransferCbu = normalizeCbu(values.bankTransferCbu);
   const bankError = getAliasError(values.bankTransferAlias ?? '') ?? getCbuError(values.bankTransferCbu ?? '');
@@ -260,10 +281,11 @@ export async function getMercadoPagoReady(): Promise<boolean> {
 
 export async function getPaymentMethods(): Promise<PaymentMethodRow[]> {
   try {
-    return await db
+    const rows = await db
       .select()
       .from(paymentMethods)
       .orderBy(asc(paymentMethods.position));
+    return rows.map((row) => ({ ...row, logoUrl: getPaymentLogo(row.id, row.logoUrl) }));
   } catch {
     return [];
   }

@@ -2,6 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 
 const SETTINGS = { paymentWhatsappEnabled: true, whatsappFloatingEnabled: true, whatsappNumber: '5493815550000', whatsappMessageTemplate: 'Hola' };
 
+// The cookie notice asks for the settings too, and a test may end before the answer.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
+
 async function openPage(page: Page, path: string, cookiesAccepted: boolean) {
   await page.route('**/api/store-settings', async (route) => {
     const response = await route.fetch();

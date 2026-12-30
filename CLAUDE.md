@@ -119,7 +119,13 @@ Social profiles are defined once in `src/lib/social.ts` (networks, accepted host
 
 - `/terminos` and `/privacidad` show the merchant's text or, when the setting is empty, the model in `src/lib/legal.ts`, which is built from store settings. Keep the model true when the store starts saving or sharing other data.
 - `/arrepentimiento` is required by Disposición 954/2025: visible link on the first page, no login, and an identification code in the answer. Requests are saved as contact messages; `getWithdrawalCode()` in `src/lib/withdrawal.ts` tells them apart.
+- `/admin/configuracion/google` saves the Analytics ID, the Search Console code (shown only on the home page) and the title and description of the home page.
+- The catalog's titles, canonical addresses and `noindex` come from `getCatalogSeo()` (`src/lib/products/catalog-seo.ts`): each category is a page of its own (`/productos?categoria=…`), while filters and searches are not. Link to `/productos` without a final slash, which costs a redirect.
 - Canonical addresses, `sitemap.ts` and `robots.ts` use the `publicSiteUrl` setting, so a wrong address there sends search engines to another site. Product data for Google is built in `src/lib/seo.ts`.
+
+### Analytics
+
+Google Analytics 4 without a library: `src/lib/analytics.ts` has the rules and the events, and `CookieBar` loads Google's script only after the visitor accepts. Never load it elsewhere, and keep `isPrivatePath()` (back office and password pages) out. Amounts are sent in pesos. `add_to_cart` is sent by the cart store. `purchase` is sent when the order is placed, except for Mercado Pago, where the thank-you page sends it once the order is paid. The model in `src/lib/legal.ts` tells about it when an ID is configured.
 
 ### Product form
 
@@ -144,7 +150,7 @@ Only visible variants count: a product whose variants are all hidden is a simple
 
 The browser resizes product photos before uploading (`src/lib/images/prepare-image.ts`) because Vercel rejects request bodies over 4.5 MB.
 
-`/api/upload` validates images with `sharp`, optionally converts them to WebP (a store setting), and stores them in Vercel Blob under a prefix per environment. New external image hosts must be added to `next.config.js`.
+`/api/upload` validates images with `sharp`, optionally converts them to WebP (a store setting), and stores them in Vercel Blob under a prefix per environment. The store logo and the payment logos are files in `public/images` (`src/lib/brand.ts`, `src/lib/payment-logos.ts`). New external image hosts must be added to `next.config.js`.
 
 ### Notifications, messages and customers
 

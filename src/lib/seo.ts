@@ -34,6 +34,37 @@ export function getProductJsonLd({ name, description, images, url, siteUrl, bran
   };
 }
 
+/** Search engines show about 160 characters, on a single line. */
+export function getMetaDescription(text: string): string {
+  const line = text.replace(/\s+/g, ' ').trim();
+  if (line.length <= 160) return line;
+  return `${line.slice(0, 160).replace(/\s+\S*$/, '')}…`;
+}
+
+export function getBreadcrumbJsonLd(steps: { name: string; path: string }[], siteUrl: string): Record<string, unknown> {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: steps.map(({ name, path }, index) => ({ '@type': 'ListItem', position: index + 1, name, item: `${siteUrl}${path}` })),
+  };
+}
+
+export function getStoreJsonLd({ name, siteUrl, logo, email, phone, address, profiles }: {
+  name: string; siteUrl: string; logo: string; email: string; phone: string; address: string; profiles: string[];
+}): Record<string, unknown> {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'OnlineStore',
+    name,
+    url: siteUrl,
+    logo: toAbsoluteUrl(logo, siteUrl),
+    ...(email ? { email } : {}),
+    ...(phone ? { telephone: phone } : {}),
+    ...(address ? { address } : {}),
+    ...(profiles.length ? { sameAs: profiles } : {}),
+  };
+}
+
 /** Product texts come from the store owner, but "</script>" inside them must not end the script tag. */
 export function serializeJsonLd(data: Record<string, unknown>): string {
   return JSON.stringify(data).replace(/</g, '\\u003c');

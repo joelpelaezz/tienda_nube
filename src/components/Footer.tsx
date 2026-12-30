@@ -92,7 +92,7 @@ export default function Footer() {
                   </Link>
                 </li>
                 <li>
-                  <Link href="/productos/" className="hover:text-primary">
+                  <Link href="/productos" className="hover:text-primary">
                     Productos
                   </Link>
                 </li>

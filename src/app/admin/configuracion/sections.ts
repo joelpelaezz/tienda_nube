@@ -32,6 +32,12 @@ export const CONFIG_SECTION_GROUPS: ConfigSectionGroup[] = [
         href: '/admin/configuracion/redes-compartir',
       },
       {
+        slug: 'google',
+        label: 'Google',
+        description: 'Medí las visitas con Analytics y mejorá cómo aparece tu tienda en el buscador.',
+        href: '/admin/configuracion/google',
+      },
+      {
         slug: 'banner-carrusel',
         label: 'Banner y carrusel',
         description: 'Las imágenes grandes que se muestran al entrar a tu tienda.',

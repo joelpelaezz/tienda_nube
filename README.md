@@ -103,7 +103,7 @@ Los productos y imágenes son reales, extraídos de tendenciashop.com.ar:
 - **2 categorías**: Mundo Capibara, Vuelta a Clase
 - **7 subcategorías**: Peluches, Almohada, Llaveros, Escolar, Mochila, Termos, Accesorio
 - **4 variantes**: Rosa/Azul, Celeste/Marrón/Amarillo, Beige/Marrón
-- **Imágenes**: URLs directas de mitiendanube.com (CDN)
+- **Imágenes**: se suben desde el admin a Vercel Blob; el logo y los medios de pago están en `public/images`
 
 ## 🛒 Funcionalidades
 

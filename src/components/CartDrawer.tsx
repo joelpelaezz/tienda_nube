@@ -147,7 +147,7 @@ export default function CartDrawer() {
               </svg>
               <p className="text-sm">Tu carrito está vacío</p>
               <Link
-                href="/productos/"
+                href="/productos"
                 className="btn btn-secondary text-xs"
                 onClick={closeCart}
               >
@@ -254,7 +254,7 @@ export default function CartDrawer() {
                   </Link>
                 )}
                 <Link
-                  href="/productos/"
+                  href="/productos"
                   className="btn btn-secondary w-full block text-center text-xs"
                   onClick={closeCart}
                 >

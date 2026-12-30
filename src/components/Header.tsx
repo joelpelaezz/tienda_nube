@@ -150,7 +150,7 @@ export default function Header() {
             </Link>
             <nav className="flex items-center space-x-8">
               <Link href="/" className="header-nav-link" aria-current={isAt('/')}>Inicio</Link>
-              <Link href="/productos/" className="header-nav-link" aria-current={isAt('/productos')}>Productos</Link>
+              <Link href="/productos" className="header-nav-link" aria-current={isAt('/productos')}>Productos</Link>
               <Link href="/contacto/" className="header-nav-link" aria-current={isAt('/contacto')}>Contacto</Link>
             </nav>
             <div className="flex items-center space-x-4">
@@ -168,7 +168,7 @@ export default function Header() {
                     if (e.key === 'Enter' && searchQuery.trim()) {
                       // Search intentionally performs a full navigation, resetting header state.
                       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-                      window.location.href = `/productos/?q=${encodeURIComponent(searchQuery)}`;
+                      window.location.href = `/productos?q=${encodeURIComponent(searchQuery)}`;
                     }
                   }}
                   placeholder="Buscar"
@@ -221,7 +221,7 @@ export default function Header() {
                   if (e.key === 'Enter' && searchQuery.trim()) {
                     // Match the desktop search's full navigation and state reset.
                     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-                    window.location.href = `/productos/?q=${encodeURIComponent(searchQuery)}`;
+                    window.location.href = `/productos?q=${encodeURIComponent(searchQuery)}`;
                   }
                 }}
                 placeholder="Buscar productos..."
@@ -238,7 +238,7 @@ export default function Header() {
             <Link href="/" className="header-mobile-menu-link" onClick={() => setIsMenuOpen(false)}>
               Inicio
             </Link>
-            <Link href="/productos/" className="header-mobile-menu-link" onClick={() => setIsMenuOpen(false)}>
+            <Link href="/productos" className="header-mobile-menu-link" onClick={() => setIsMenuOpen(false)}>
               Productos
             </Link>
             <Link href="/contacto/" className="header-mobile-menu-link" onClick={() => setIsMenuOpen(false)}>
@@ -280,7 +280,7 @@ export default function Header() {
             </svg>
             <span>INICIO</span>
           </Link>
-          <Link href="/productos/" className="header-mobile-bottom-item" aria-current={isAt('/productos')}>
+          <Link href="/productos" className="header-mobile-bottom-item" aria-current={isAt('/productos')}>
             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
             </svg>
