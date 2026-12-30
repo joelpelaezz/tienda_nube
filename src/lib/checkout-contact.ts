@@ -23,8 +23,9 @@ export function validateContact(
 }
 
 /** Shipping methods have no "pickup" type, so the name chosen by the merchant tells them apart. */
-export const needsAddress = (shippingName: string | null | undefined): boolean =>
-  Boolean(shippingName) && !/\bretir/i.test(shippingName!);
+export const isPickup = (shippingName: string): boolean => /\bretir/i.test(shippingName);
+
+export const needsAddress = (shippingName: string | null | undefined): boolean => Boolean(shippingName) && !isPickup(shippingName!);
 
 export function getAddressError(address: string | null | undefined, shippingName: string | null | undefined): string | null {
   if (!needsAddress(shippingName)) return null;

@@ -2,8 +2,8 @@
 
 import { db } from '@/lib/db';
 import { orders, orderItems, customers, products, coupons, productVariants } from '@/drizzle/schema';
-import { eq, inArray, and, gte, lte, isNull, sql } from 'drizzle-orm';
-import { getShippingQuotes, isValidPostalCode } from '@/lib/shipping';
+import { eq, inArray, and, desc, isNotNull, sql } from 'drizzle-orm';
+import { getDelivery, isValidPostalCode } from '@/lib/shipping';
 import { hasVisibleVariants } from '@/lib/products/has-variants';
 import { getEffectivePriceCents } from '@/lib/products/pricing';
 import { getCurrentSession } from '@/lib/auth';
@@ -62,6 +62,7 @@ async function loadCartCatalog(items: Array<{ id: number; variantId?: number | n
           stock: products.stock,
           reservedStock: products.reservedStock,
           productType: products.productType,
+          hasFreeShipping: products.hasFreeShipping,
           hasVariants: hasVisibleVariants,
         })
         .from(products)
@@ -113,6 +114,21 @@ export async function getCartPrices(items: Array<{ id: number; variantId?: numbe
     if (price != null && price > 0) prices[`${item.id}:${item.variantId ?? 'base'}`] = { price, transferPrice };
   }
   return prices;
+}
+
+/** Fills in the form of somebody who already bought. It only reads the orders of the logged-in account. */
+export async function getLastDelivery() {
+  const session = await getCurrentSession();
+  const userId = parsePositiveId(session?.userId);
+  if (!userId) return null;
+  const newest = [desc(orders.createdAt), desc(orders.id)];
+  const [[last], [delivered]] = await Promise.all([
+    db.select({ phone: orders.contactPhone }).from(orders)
+      .where(and(eq(orders.userId, userId), isNotNull(orders.contactPhone))).orderBy(...newest).limit(1),
+    db.select({ address: orders.shippingAddress, postalCode: orders.postalCode }).from(orders)
+      .where(and(eq(orders.userId, userId), isNotNull(orders.shippingAddress))).orderBy(...newest).limit(1),
+  ]);
+  return { phone: last?.phone ?? '', address: delivered?.address ?? '', postalCode: delivered?.postalCode ?? '' };
 }
 
 export async function createOrder(...args: Parameters<typeof placeOrder>) {
@@ -247,18 +263,23 @@ async function placeOrder(
       discount = getCheckoutTotals(pricedItems, { ...pricing, coupon: validation }).discount;
     }
 
-    let shippingCost = 0;
-    if (formData.postalCode || formData.shippingMethod) {
-      if (!formData.postalCode || !formData.shippingMethod || !isValidPostalCode(formData.postalCode)) {
-        throw new CheckoutError('Ingresá un código postal y seleccioná un medio de envío válido');
-      }
-      const quotes = await getShippingQuotes(formData.postalCode, subtotal - discount);
-      const selectedQuote = quotes.find((quote) => quote.methodCode === formData.shippingMethod);
-      if (!selectedQuote) throw new CheckoutError('El medio de envío seleccionado ya no está disponible');
-      const addressError = getAddressError(contact.address, selectedQuote.methodName);
-      if (addressError) throw new CheckoutError(addressError);
-      shippingCost = selectedQuote.cost;
+    const postalCode = formData.postalCode?.trim() ?? '';
+    const delivery = await getDelivery({
+      products: normalizedCartItems.map((item) => dbProducts.find((candidate) => candidate.id === item.id)!),
+      postalCode,
+      subtotal: subtotal - discount,
+    });
+    const shipping = delivery.quotes.find((quote) => quote.methodCode === formData.shippingMethod);
+    if (delivery.required && !formData.shippingMethod) throw new CheckoutError('Elegí cómo querés recibir tu compra');
+    if (formData.shippingMethod && !shipping) {
+      throw new CheckoutError(delivery.required && !isValidPostalCode(postalCode)
+        ? 'Ingresá un código postal válido'
+        : 'Esa forma de entrega ya no está disponible. Elegí otra.');
     }
+    const addressError = getAddressError(contact.address, shipping?.methodName);
+    if (addressError) throw new CheckoutError(addressError);
+    const shippingCost = shipping?.cost ?? 0;
+    const isDelivered = delivery.needsDelivery && !shipping?.isPickup;
 
     const total = subtotal - discount + shippingCost;
 
@@ -334,10 +355,10 @@ async function placeOrder(
         contactLastName: contact.lastName,
         contactEmail: contact.email,
         contactPhone: contact.phone,
-        shippingAddress: contact.address,
+        shippingAddress: isDelivered ? contact.address : null,
          notes: formData.notes || null,
-         postalCode: formData.postalCode || null,
-         shippingMethod: formData.shippingMethod || null,
+         postalCode: isDelivered && isValidPostalCode(postalCode) ? postalCode : null,
+         shippingMethod: shipping?.methodCode ?? null,
          shippingCost,
         paymentMethod,
       })

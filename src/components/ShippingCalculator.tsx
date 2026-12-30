@@ -11,7 +11,7 @@ type Quote = {
   estimatedDays: string | null;
 };
 
-export default function ShippingCalculator({ subtotal }: { subtotal: number }) {
+export default function ShippingCalculator({ productId, subtotal }: { productId: number; subtotal: number }) {
   const [postalCode, setPostalCode] = useState('');
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [error, setError] = useState('');
@@ -26,7 +26,7 @@ export default function ShippingCalculator({ subtotal }: { subtotal: number }) {
       const response = await fetch('/api/shipping/quote', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ postalCode, subtotal }),
+        body: JSON.stringify({ productIds: [productId], postalCode, subtotal }),
       });
       const result = await response.json();
       if (!response.ok) {

@@ -367,8 +367,8 @@ export default async function ProductPage({ params }: ProductPageProps) {
               </div>
             ) : null}
 
-            {hasActiveShippingMethod && paymentReferencePrice != null && (
-              <ShippingCalculator subtotal={paymentReferencePrice} />
+            {hasActiveShippingMethod && product.productType !== 'digital' && paymentReferencePrice != null && (
+              <ShippingCalculator productId={product.id} subtotal={paymentReferencePrice} />
             )}
 
             {/* Compra protegida */}

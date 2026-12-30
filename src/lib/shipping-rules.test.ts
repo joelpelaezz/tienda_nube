@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  createShippingForm, describeShipping, isValidPostalCode, normalizePostalCode, parseAmount, parseZoneCodes, quoteMethod, toShippingForm, validateShippingForm,
+  applyFreeShipping, createShippingForm, describeShipping, getCartShipping, isValidPostalCode, normalizePostalCode, parseAmount, parseZoneCodes, quoteMethod, toShippingForm, validateShippingForm,
   type ShippingForm, type ShippingMethodPrices, type ShippingRulePrices,
 } from './shipping-rules';
 
@@ -73,6 +73,29 @@ describe('quoteMethod', () => {
   });
 });
 
+describe('cart', () => {
+  const physical = { productType: 'physical', hasFreeShipping: false };
+  const free = { productType: null, hasFreeShipping: true };
+  const digital = { productType: 'digital', hasFreeShipping: false };
+
+  it('needs delivery unless everything is digital', () => {
+    expect(getCartShipping([physical, digital])).toEqual({ needsDelivery: true, isFree: false });
+    expect(getCartShipping([digital])).toEqual({ needsDelivery: false, isFree: false });
+  });
+
+  it('is free only when every product to deliver offers it', () => {
+    expect(getCartShipping([free, digital]).isFree).toBe(true);
+    expect(getCartShipping([free, physical]).isFree).toBe(false);
+  });
+
+  it('gives away the cheapest delivery and charges the others', () => {
+    const quotes = [{ cost: 900, isPickup: false }, { cost: 500, isPickup: false }, { cost: 100, isPickup: true }];
+    expect(applyFreeShipping(quotes).map(({ cost }) => cost)).toEqual([900, 0, 100]);
+    expect(applyFreeShipping([{ cost: 0, isPickup: false }, { cost: 5, isPickup: false }]).map(({ cost }) => cost)).toEqual([0, 5]);
+    expect(applyFreeShipping([])).toEqual([]);
+  });
+});
+
 describe('form', () => {
   it('reads amounts the way people write them', () => {
     expect(['5000', '5.000', '$ 5.000,50', '5000.5', '0', '1.234.567'].map(parseAmount)).toEqual([500000, 500000, 500050, 500050, 0, 123456700]);
@@ -105,6 +128,7 @@ describe('form', () => {
     expect(errors(form({ byZone: true, zones: [zone({ codes: 'norte' })] }))).toHaveProperty(['zones.0.codes']);
     expect(errors(form({ freeFrom: '0' }))).toHaveProperty('freeFrom');
     expect(errors(form({ cost: '99999999999' }))).toHaveProperty('cost');
+    expect(errors(form({ name: 'Retiro en el local', byZone: true, zones: [zone()] }))).toHaveProperty('zones');
     expect(errors(null)).toHaveProperty('name');
     expect(errors({ name: 5, zones: 'x', byZone: true })).toHaveProperty('name');
   });

@@ -1,3 +1,4 @@
+import { isPickup } from '@/lib/checkout-contact';
 import { formatPrice } from '@/lib/utils/format';
 
 /** What each buyer pays for shipping, and the form where the merchant sets it. No database here: the browser uses it too. */
@@ -87,6 +88,19 @@ export function quoteMethod(method: Omit<ShippingMethodPrices, 'name' | 'isActiv
   };
 }
 
+/** Digital products are not delivered. The badge of a product is only a promise for the whole order when all of them have it. */
+export function getCartShipping(products: Array<{ productType: string | null; hasFreeShipping: boolean }>) {
+  const delivered = products.filter((product) => product.productType !== 'digital');
+  return { needsDelivery: delivered.length > 0, isFree: delivered.length > 0 && delivered.every((product) => product.hasFreeShipping) };
+}
+
+/** Only the cheapest delivery is given away: the buyer can still pay for a faster one. */
+export function applyFreeShipping<T extends { cost: number; isPickup: boolean }>(quotes: T[]): T[] {
+  const deliveries = quotes.filter((quote) => !quote.isPickup);
+  const cheapest = deliveries.find((quote) => quote.cost === Math.min(...deliveries.map(({ cost }) => cost)));
+  return quotes.map((quote) => (quote === cheapest ? { ...quote, cost: 0 } : quote));
+}
+
 /** Pesos as people write them ("5.000,50") to cents, or null when it is not an amount. */
 export function parseAmount(text: string): number | null {
   const value = text.replace(/[$\s]/g, '');
@@ -161,7 +175,8 @@ export function validateShippingForm(input: unknown):
   const rules: Array<ShippingRulePrices & { position: number }> = [];
   if (byZone) {
     const zones = Array.isArray(form.zones) ? form.zones.slice(0, MAX_ZONES + 1) : [];
-    if (zones.length === 0) errors.zones = 'Agregá al menos una zona, o elegí un solo precio para todo el país.';
+    if (isPickup(name)) errors.zones = 'Un retiro tiene un solo precio: el comprador no escribe su código postal.';
+    else if (zones.length === 0) errors.zones = 'Agregá al menos una zona, o elegí un solo precio para todo el país.';
     if (zones.length > MAX_ZONES) errors.zones = `Podés cargar hasta ${MAX_ZONES} zonas. Juntá las que cuestan lo mismo.`;
     zones.forEach((item: unknown, index) => {
       const zone = (item && typeof item === 'object' ? item : {}) as Partial<Record<keyof ShippingZoneForm, unknown>>;
