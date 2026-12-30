@@ -1,11 +1,14 @@
 import { STORE_LOGO_URL } from '@/lib/brand';
 import { SOCIAL_FORMATS, containRect, coverRect, wrapLines, type SocialFormat, type SocialProduct } from '@/lib/products/social-post';
 
-const NAVY = '#02285B';
-const CARD = '#F5F4F0';
-const TEXT = '#71736C';
-const MUTED = '#858585';
-const TRANSFER = '#557594';
+const BADGE = '#043E8C';
+const KEY_TOP = '#4872AA';
+const KEY_BOTTOM = '#1E5197';
+const KEY_EDGE = '#03285A';
+const CARD = '#F7F7F7';
+const TEXT = '#5A5D55';
+const MUTED = '#6F6F6F';
+const TRANSFER = '#2B4F87';
 const MARGIN = 64;
 const RADIUS = 96;
 const font = (weight: number, size: number) => `${weight} ${size}px Montserrat, sans-serif`;
@@ -60,10 +63,10 @@ type Line = { text: string; size: number; weight: number; color: string; spacing
 
 /** Same badge as the store's card. */
 function drawOfferBadge(ctx: CanvasRenderingContext2D, x: number, y: number) {
-  drawDisk(ctx, x, y, NAVY);
+  drawDisk(ctx, x, y, BADGE);
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = font(700, 34);
-  setSpacing(ctx, 2);
+  ctx.font = font(400, 36);
+  setSpacing(ctx, 0);
   ctx.fillText('OFERTA', x, y + 12);
   setSpacing(ctx, 0);
 }
@@ -159,7 +162,7 @@ export async function drawSocialImage(
   ctx.fillStyle = CARD;
   ctx.beginPath();
   ctx.moveTo(0, photoBottom + 1);
-  ctx.lineTo(width, photoBottom - 46);
+  ctx.lineTo(width, photoBottom - 90);
   ctx.lineTo(width, photoBottom + 1);
   ctx.fill();
 
@@ -176,10 +179,10 @@ export async function drawSocialImage(
     .map((text) => ({ text, size: 46, weight: 700, color: TEXT, spacing: 4, gap: 12 }));
   const beforeIndex = lines.length;
   if (price) {
-    lines.push({ text: price.label, size: 78, weight: 500, color: TEXT, gap: price.before ? 88 : 30 });
+    lines.push({ text: price.label, size: 78, weight: 400, color: TEXT, spacing: 5, gap: price.before ? 88 : 30 });
     if (price.transfer) {
-      lines.push({ text: price.transfer, size: 52, weight: 500, color: TRANSFER, gap: 22 });
-      lines.push({ text: 'TRANSFERENCIA O DEPÓSITO', size: 32, weight: 400, color: TRANSFER, spacing: 1, gap: 14 });
+      lines.push({ text: price.transfer, size: 52, weight: 400, color: TRANSFER, spacing: 4, gap: 22 });
+      lines.push({ text: 'CON TRANSFERENCIA O DEPÓSITO', size: 34, weight: 400, color: TRANSFER, gap: 14 });
     }
   } else if (showPrice) {
     lines.push({ text: 'Consultanos el precio', size: 54, weight: 500, color: TEXT, gap: 30 });
@@ -194,20 +197,22 @@ export async function drawSocialImage(
   }
 
   // The picture cannot be tapped, so the button of the card says where to buy instead of "add to cart".
-  ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.18)';
-  ctx.shadowBlur = 11;
-  ctx.shadowOffsetY = 7;
-  ctx.fillStyle = NAVY;
+  ctx.fillStyle = KEY_EDGE;
   ctx.beginPath();
-  ctx.roundRect(40, buttonTop, width - 80, 112, 22);
+  ctx.roundRect(40, buttonTop, width - 80, 112, 14);
   ctx.fill();
-  ctx.restore();
+  const face = ctx.createLinearGradient(0, buttonTop, 0, buttonTop + 98);
+  face.addColorStop(0, KEY_TOP);
+  face.addColorStop(1, KEY_BOTTOM);
+  ctx.fillStyle = face;
+  ctx.beginPath();
+  ctx.roundRect(40, buttonTop, width - 80, 98, [14, 14, 0, 0]);
+  ctx.fill();
   ctx.fillStyle = '#FFFFFF';
-  setSpacing(ctx, 3);
+  setSpacing(ctx, 5);
   const buttonText = `COMPRALO EN ${product.site.toUpperCase()}`;
-  fitFont(ctx, buttonText, 700, 38, width - 160);
-  ctx.fillText(buttonText, center, buttonTop + 69);
+  fitFont(ctx, buttonText, 500, 38, width - 160);
+  ctx.fillText(buttonText, center, buttonTop + 63);
   setSpacing(ctx, 0);
 
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));

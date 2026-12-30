@@ -43,3 +43,26 @@ for (const [name, width, height] of [['celular', 360, 740], ['tablet', 820, 1180
     }
   });
 }
+
+test('con variantes, el botón de la tarjeta abre la compra rápida para elegir', async ({ page }) => {
+  await page.goto('/productos');
+  const card = page.locator('.product-card', { has: page.locator('.product-card-swatch') }).first();
+  await card.scrollIntoViewIfNeeded();
+  await expect(async () => {
+    await card.getByRole('button', { name: 'AGREGAR AL CARRITO' }).click({ timeout: 1000 });
+    await expect(page.locator('.quickshop-modal')).toBeVisible({ timeout: 1000 });
+  }).toPass();
+});
+
+test('las tarjetas no se pisan ni se salen de la pantalla', async ({ page }) => {
+  for (const width of [360, 820, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/productos');
+    for (const card of await page.locator('.product-card').all()) await card.scrollIntoViewIfNeeded();
+    await expect.poll(() => page.locator('.product-card').evaluateAll((cards) => {
+      const boxes = cards.map((card) => ({ x: (card as HTMLElement).offsetLeft, y: (card as HTMLElement).offsetTop, w: (card as HTMLElement).offsetWidth, h: (card as HTMLElement).offsetHeight }));
+      return boxes.filter((a, i) => a.x + a.w > window.innerWidth
+        || boxes.some((b, j) => i !== j && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h)).length;
+    }), { message: `${width} px` }).toBe(0);
+  }
+});

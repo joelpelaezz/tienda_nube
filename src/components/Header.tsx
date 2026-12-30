@@ -7,6 +7,7 @@ import Image from 'next/image';
 import { useSession } from 'next-auth/react';
 import { useCartStore } from '@/lib/store';
 import { usePathname } from 'next/navigation';
+import { SolidIcon } from '@/components/StoreIcon';
 import LogoutButton from '@/components/LogoutButton';
 import { STORE_LOGO_URL } from '@/lib/brand';
 import { formatPrice } from '@/lib/utils/format';
@@ -22,6 +23,7 @@ export default function Header() {
   });
   const [headerContact, setHeaderContact] = useState({
     storePhone: '',
+    storeEmail: '',
     whatsappNumber: '',
     showPhoneInHeader: false,
   });
@@ -40,6 +42,7 @@ export default function Header() {
         promoBarText?: string;
         promoBarLink?: string;
         storePhone?: string;
+        storeEmail?: string;
         whatsappNumber?: string;
         showPhoneInHeader?: boolean;
       }) => {
@@ -50,6 +53,7 @@ export default function Header() {
         });
         setHeaderContact({
           storePhone: settings.storePhone || '',
+          storeEmail: settings.storeEmail || '',
           whatsappNumber: settings.whatsappNumber || '',
           showPhoneInHeader: settings.showPhoneInHeader === true,
         });
@@ -94,14 +98,17 @@ export default function Header() {
       <div className="header-top-bar hidden md:block">
         {promoBar.enabled && <div className="header-top-promo">{promoBarContent()}</div>}
         <div className="header-top-info container flex items-center justify-between">
-          <div className="flex items-center space-x-3">
+          <div className="header-top-links flex items-center">
             {headerContact.showPhoneInHeader && headerPhone && headerPhoneHref && (
               <a href={headerPhoneHref} className="hover:underline">
                 {headerPhone}
               </a>
             )}
+            {headerContact.showPhoneInHeader && headerContact.storeEmail && (
+              <a href={`mailto:${headerContact.storeEmail}`} className="hover:underline">{headerContact.storeEmail}</a>
+            )}
           </div>
-          <div className="flex items-center space-x-4">
+          <div className="header-top-links flex items-center">
             {session?.user ? (
               <>
                 <span className="text-sm text-gray-600">
@@ -138,7 +145,7 @@ export default function Header() {
                 alt="Tendencia Shop"
                 width={240}
                 height={64}
-                className="h-16 w-auto"
+                className="header-logo h-16 w-auto"
               />
             </Link>
             <nav className="flex items-center space-x-8">
@@ -169,9 +176,7 @@ export default function Header() {
                 />
               </div>
               <button onClick={toggleCart} className="header-cart">
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
-                </svg>
+                <SolidIcon name="cart" size={26} />
                 {itemCount > 0 && <span key={itemCount} className="header-cart-count">{itemCount}</span>}
                 <span className="text-sm font-semibold">
                   {formatPrice(items.reduce((sum, item) => sum + item.price * item.quantity, 0))}

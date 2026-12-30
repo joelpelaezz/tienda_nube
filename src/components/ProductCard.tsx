@@ -79,12 +79,6 @@ export default function ProductCard({
     ? isAllOutOfStock(variants, stockMap)
     : availableStock === 0);
   const requiresVariantSelection = variants.length > 0 && selectedVariant === null;
-  const uniqueColorCount = new Set(
-    variants.map((variant) => variant.colorName?.trim().toLocaleLowerCase('es')).filter(Boolean)
-  ).size;
-  const variantBadgeLabel = uniqueColorCount > 0
-    ? `${uniqueColorCount} colores`
-    : `${variants.length} variantes`;
   const getVariantPresentation = (variant?: ProductVariant | null) => getPricePresentation({
     regularPrice: price,
     offerPrice: priceOffer,
@@ -109,6 +103,7 @@ export default function ProductCard({
     ? displayedHasPrice
     : displayedHasPrice || startingVariantPresentation != null;
   const selectedVariantHasPrice = selectedVariant != null && (getVariantPresentation(selectedVariant).finalPrice ?? 0) > 0;
+  const hasOffer = (selectedVariant?.priceOffer ?? priceOffer ?? 0) > 0;
   const visibleVariants = variants.slice(0, 4);
   const remainingVariantCount = Math.max(0, variants.length - visibleVariants.length);
   const normalizedWhatsappNumber = whatsappNumber.replace(/\D/g, '');
@@ -195,25 +190,6 @@ export default function ProductCard({
           ) : (
             <span className="sr-only">Producto sin imagen</span>
           )}
-          {(selectedVariant?.priceOffer ?? priceOffer) != null && (selectedVariant?.priceOffer ?? priceOffer)! > 0 && (
-            <span className="product-card-oferta-badge">OFERTA</span>
-          )}
-          {hasFreeShipping && (
-            <span className="product-card-free-shipping-badge product-card-free-shipping-badge--image" aria-hidden="true">
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 6h11v10H3z" />
-                <path d="M14 10h4l3 3v3h-7z" />
-                <circle cx="7" cy="18" r="2" />
-                <circle cx="18" cy="18" r="2" />
-              </svg>
-              <span>Envío gratis</span>
-            </span>
-          )}
-          {variants.length > 0 && (
-            <span className="product-card-colors-badge">
-              {variantBadgeLabel}
-            </span>
-          )}
           {outOfStock && (
             <span className="product-card-agotado-badge">AGOTADO</span>
           )}
@@ -232,26 +208,11 @@ export default function ProductCard({
             </button>
           )}
         </div>
+        <div className="product-card-badges">
+          {hasOffer && <span className="product-card-badge">Oferta</span>}
+          {hasFreeShipping && <span className="product-card-badge product-card-badge--shipping">Envío gratis</span>}
+        </div>
         <div className="product-card-info">
-          <h3 className="product-card-name">{name}</h3>
-          {hasFreeShipping && (
-            <span className="product-card-free-shipping-badge product-card-free-shipping-badge--mobile" aria-label="Envío gratis">
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 6h11v10H3z" />
-                <path d="M14 10h4l3 3v3h-7z" />
-                <circle cx="7" cy="18" r="2" />
-                <circle cx="18" cy="18" r="2" />
-              </svg>
-              <span>Envío gratis</span>
-            </span>
-          )}
-
-          {selectedVariant && (
-            <div className="product-card-selected-variant" aria-live="polite">
-              Variante: <strong>{selectedVariant.name}</strong>
-            </div>
-          )}
-
           {/* Variant swatches */}
           {variants.length > 0 && (
             <div className="product-card-variants">
@@ -280,6 +241,12 @@ export default function ProductCard({
               )}
             </div>
           )}
+          <h3 className="product-card-name">{name}</h3>
+          {selectedVariant && (
+            <div className="product-card-selected-variant" aria-live="polite">
+              Variante: <strong>{selectedVariant.name}</strong>
+            </div>
+          )}
 
            {displayedHasPrice && displayedPresentation ? (
              <>
@@ -300,7 +267,7 @@ export default function ProductCard({
                {variants.length === 0 && priceTransfer && displayedPresentation.finalPrice != null && priceTransfer < displayedPresentation.finalPrice && showTransferPayment && (
                  <div className="product-card-transfer">
                    <span className="product-card-transfer-price">{formatPrice(priceTransfer)}</span>
-                   <span className="product-card-transfer-label">Transferencia o depósito</span>
+                   <span className="product-card-transfer-label">con transferencia o depósito</span>
                  </div>
                )}
              </>
@@ -326,11 +293,11 @@ export default function ProductCard({
              </TrackedWhatsAppLink>
            ) : (
              <button
-               onClick={handleAddToCart}
+               onClick={requiresVariantSelection ? handleQuickAdd : handleAddToCart}
                className={`product-card-add-btn ${outOfStock ? 'product-card-add-btn-agotado' : ''} ${justAdded ? 'product-card-add-btn--added' : ''}`}
-               disabled={outOfStock || requiresVariantSelection || (selectedVariant !== null && !selectedVariantHasPrice)}
+               disabled={outOfStock || (selectedVariant !== null && !selectedVariantHasPrice)}
              >
-               {outOfStock ? 'AGOTADO' : requiresVariantSelection ? 'ELEGÍ UNA VARIANTE' : selectedVariant !== null && !selectedVariantHasPrice ? 'SIN PRECIO' : justAdded ? '✓ AGREGADO' : 'AGREGAR AL CARRITO'}
+               {outOfStock ? 'AGOTADO' : selectedVariant !== null && !selectedVariantHasPrice ? 'SIN PRECIO' : justAdded ? '✓ AGREGADO' : 'AGREGAR AL CARRITO'}
              </button>
            )}
          </div>
