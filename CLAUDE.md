@@ -105,7 +105,9 @@ Checkout Pro through the Orders API (not preferences). `src/lib/mercadopago.ts` 
 
 `src/lib/shipping-rules.ts` holds the only rule for shipping prices (`quoteMethod()`), used by the checkout, `createOrder` and the preview in `/admin/envios`. With zones (`shipping_rules`), the one that covers fewer postal codes wins and `base_cost` is not used; if no zone matches, the method is not offered. `postal_prefix` holds a comma-separated list of codes, prefixes and ranges (`1425,14,1000-1499`), or is empty for the whole country.
 
-The form saves the method and replaces all its zones in one transaction. A method with orders cannot be deleted, because orders only keep its code. There is no pickup type: `needsAddress()` looks for "retiro" in the name.
+The form saves the method and replaces all its zones in one transaction. A method with orders cannot be deleted, because orders only keep its code. There is no pickup type: `isPickup()` looks for "retiro" in the name.
+
+`getDelivery()` (`src/lib/shipping.ts`) says how a cart can be received; `/api/shipping/quote` shows it and `createOrder` asks it again. Choosing a delivery is required as soon as the store offers one, except for digital products. "Envío gratis" of a product is honored when every physical product in the cart has it, and only on the cheapest delivery. The checkout fills in the phone and address from the last order of the logged-in account (`getLastDelivery()`).
 
 ### Store settings
 

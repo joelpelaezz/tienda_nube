@@ -237,6 +237,7 @@ export default function ProductForm({ product, categories, variantTypes, justCre
                   <input type="checkbox" checked={state.hasFreeShipping} onChange={(event) => update({ hasFreeShipping: event.target.checked })} />
                   <span>Tiene envío gratis</span>
                 </label>
+                {state.hasFreeShipping && <p className="admin-field-help">Pagás vos el envío más barato que tengas para ese código postal. Si en el carrito hay otro producto sin envío gratis, el envío se cobra.</p>}
                 <div className="pf-grid pf-grid--4">
                   <NumberField label="Peso (g)" {...text('weight')} />
                   <NumberField label="Largo (cm)" {...text('length')} />

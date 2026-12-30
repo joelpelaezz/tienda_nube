@@ -7,7 +7,7 @@ const { db } = vi.hoisted(() => ({ db: {
 
 vi.mock('@/lib/db', () => ({ db }));
 
-import { getShippingQuotes, isValidPostalCode, normalizePostalCode, shippingProvider } from './shipping';
+import { getDelivery, isValidPostalCode, normalizePostalCode, shippingProvider } from './shipping';
 
 const method = {
   id: 1,
@@ -78,10 +78,41 @@ describe('RulesShippingProvider', () => {
 
     expect(quotes[0].cost).toBe(0);
   });
+});
 
-  it('rejects invalid input before querying the provider', async () => {
-    expect(await getShippingQuotes('12', 1000)).toEqual([]);
-    expect(await getShippingQuotes('4000', -1)).toEqual([]);
-    expect(db.select).not.toHaveBeenCalled();
+describe('getDelivery', () => {
+  const pickup = { ...method, id: 2, code: 'pickup', name: 'Retiro en el local', baseCost: 0, estimatedDays: 'Mañana' };
+  const zone = { id: 1, shippingMethodId: 1, postalPrefix: '14', cost: 800, freeFrom: null, estimatedDays: null, name: 'CABA', isActive: true, position: 0 };
+  const product = { productType: 'physical', hasFreeShipping: false };
+  const ask = (postalCode: string, products = [product], subtotal = 5000) => getDelivery({ products, postalCode, subtotal });
+
+  beforeEach(() => db.select.mockReset());
+
+  it('offers the pickup before knowing the postal code', async () => {
+    mockDatabase([method, pickup], [zone]);
+    expect(await ask('')).toEqual({ needsDelivery: true, required: true, offersDelivery: true, offersPickup: true, quotes: [expect.objectContaining({ methodCode: 'pickup', isPickup: true, cost: 0 })] });
+    expect((await ask('1425')).quotes.map(({ methodCode, cost }) => [methodCode, cost])).toEqual([['standard', 800], ['pickup', 0]]);
+    expect((await ask('4000')).quotes.map(({ methodCode }) => methodCode)).toEqual(['pickup']);
+  });
+
+  it('honours the free shipping of the products', async () => {
+    mockDatabase([method], []);
+    expect((await ask('1425', [{ ...product, hasFreeShipping: true }])).quotes[0].cost).toBe(0);
+    expect((await ask('1425', [{ ...product, hasFreeShipping: true }, product])).quotes[0].cost).toBe(1200);
+  });
+
+  it('is not required for digital products, nor when no method reaches anybody', async () => {
+    mockDatabase([method], []);
+    expect(await ask('1425', [{ ...product, productType: 'digital' }])).toMatchObject({ needsDelivery: false, required: false, quotes: [] });
+    mockDatabase([], []);
+    expect(await ask('1425')).toMatchObject({ needsDelivery: true, required: false, quotes: [] });
+    mockDatabase([method], [{ ...zone, isActive: false }]);
+    expect(await ask('1425')).toMatchObject({ required: false, offersDelivery: false });
+  });
+
+  it('gives no delivery prices for a wrong postal code or amount', async () => {
+    mockDatabase([method], []);
+    expect((await ask('12')).quotes).toEqual([]);
+    expect((await ask('4000', [product], -1)).quotes).toEqual([]);
   });
 });

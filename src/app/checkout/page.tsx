@@ -12,10 +12,13 @@ import Footer from '@/components/Footer';
 import CartDrawer from '@/components/CartDrawer';
 import { STORE_LOGO_URL } from '@/lib/brand';
 import { useCartStore } from '@/lib/store';
-import { createOrder, getCartPrices, validateCoupon, type CouponValidation } from './actions';
+import { createOrder, getCartPrices, getLastDelivery, validateCoupon, type CouponValidation } from './actions';
 import { PAYMENT_METHOD_LABELS, getCheckoutMethods, getCheckoutTotals, type CheckoutPaymentMethod } from '@/lib/checkout-totals';
 import { formatPrice } from '@/lib/utils/format';
-import { getAddressError, needsAddress, splitName } from '@/lib/checkout-contact';
+import { getAddressError, splitName } from '@/lib/checkout-contact';
+import { isValidPostalCode, normalizePostalCode } from '@/lib/shipping-rules';
+import type { Delivery } from '@/lib/shipping';
+import PostalCodeHelpButton from '@/components/PostalCodeHelpButton';
 import { openMercadoPago } from '@/lib/open-mercadopago';
 import TrackedWhatsAppLink from '@/components/TrackedWhatsAppLink';
 
@@ -27,23 +30,16 @@ const STEPS = [
 
 const EMPTY_FORM = { firstName: '', lastName: '', email: '', phone: '', address: '', notes: '', postalCode: '' };
 
-type ShippingQuote = {
-  methodCode: string;
-  methodName: string;
-  cost: number;
-  estimatedDays: string | null;
-};
+type DeliveryAnswer = Delivery & { key: string; postalCode: string };
 
-async function fetchShippingQuotes(postalCode: string, subtotal: number): Promise<ShippingQuote[]> {
+async function fetchDelivery(productIds: number[], postalCode: string, subtotal: number): Promise<Omit<DeliveryAnswer, 'key'>> {
   const response = await fetch('/api/shipping/quote', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ postalCode, subtotal }),
+    body: JSON.stringify({ productIds, postalCode, subtotal }),
   });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || 'No pudimos calcular el envío.');
-  if (!result.quotes.length) throw new Error('No hay medios de envío disponibles para este código postal.');
-  return result.quotes;
+  if (!response.ok) throw new Error('No pudimos calcular la entrega.');
+  return response.json();
 }
 
 export default function CheckoutPage() {
@@ -61,11 +57,12 @@ export default function CheckoutPage() {
   const [couponInput, setCouponInput] = useState('');
   const [couponLoading, setCouponLoading] = useState(false);
   const [couponExpanded, setCouponExpanded] = useState(false);
-  const [shippingQuotes, setShippingQuotes] = useState<ShippingQuote[]>([]);
-  const [quotedTotal, setQuotedTotal] = useState(0);
-  const [shippingLoading, setShippingLoading] = useState(false);
-  const [shippingError, setShippingError] = useState('');
-  const [selectedShippingMethod, setSelectedShippingMethod] = useState('');
+  const [answer, setAnswer] = useState<DeliveryAnswer | null>(null);
+  const [failedKey, setFailedKey] = useState('');
+  const [deliveryAttempt, setDeliveryAttempt] = useState(0);
+  const [chosenReceive, setChosenReceive] = useState<'delivery' | 'pickup' | null>(null);
+  const [chosenShipping, setChosenShipping] = useState('');
+  const [lastDelivery, setLastDelivery] = useState<Awaited<ReturnType<typeof getLastDelivery>>>(null);
   const [storeSettings, setStoreSettings] = useState<{
     paymentMpEnabled: boolean;
     paymentWhatsappEnabled: boolean;
@@ -101,7 +98,7 @@ export default function CheckoutPage() {
   });
   // The account fills in the name and email until the buyer changes them: the order may be for somebody else.
   const [edits, setEdits] = useState<Partial<typeof EMPTY_FORM>>({});
-  const form = { ...EMPTY_FORM, ...splitName(session?.user?.name), email: session?.user?.email ?? '', ...edits };
+  const form = { ...EMPTY_FORM, ...splitName(session?.user?.name), email: session?.user?.email ?? '', ...lastDelivery, ...edits };
 
   const availableMethods = getCheckoutMethods(storeSettings.paymentMethods.map((method) => method.id), storeSettings);
   const paymentMethod = chosenMethod && availableMethods.includes(chosenMethod) ? chosenMethod : availableMethods[0] ?? null;
@@ -111,29 +108,32 @@ export default function CheckoutPage() {
     coupon: coupon?.valid ? coupon : null,
   });
   const { unitPrices, subtotal, discount, total } = totalsFor(paymentMethod ?? 'whatsapp');
-  const selectedShippingQuote = shippingQuotes.find((quote) => quote.methodCode === selectedShippingMethod);
+
+  // The answer depends on the cart, the postal code and the total, which changes with the payment method and the coupon.
+  const postalCode = isValidPostalCode(form.postalCode) ? normalizePostalCode(form.postalCode) : '';
+  const productIds = [...new Set(items.map(({ id }) => id))].sort((a, b) => a - b).join(',');
+  const deliveryKey = [productIds, postalCode, total, deliveryAttempt].join('|');
+  useEffect(() => {
+    if (!productIds) return;
+    let active = true;
+    fetchDelivery(productIds.split(',').map(Number), postalCode, total)
+      .then((next) => { if (active) setAnswer({ ...next, key: deliveryKey }); })
+      .catch(() => { if (active) setFailedKey(deliveryKey); });
+    return () => { active = false; };
+  }, [productIds, postalCode, total, deliveryKey]);
+  const deliveryFailed = failedKey === deliveryKey;
+  const deliveryLoading = !deliveryFailed && answer?.key !== deliveryKey;
+
+  const receive = answer?.offersPickup && (chosenReceive === 'pickup' || !answer.offersDelivery) ? 'pickup' : 'delivery';
+  const shippingQuotes = (answer?.quotes ?? []).filter((quote) => (receive === 'pickup' ? quote.isPickup : !quote.isPickup && answer?.postalCode === postalCode));
+  const selectedShippingQuote = shippingQuotes.find((quote) => quote.methodCode === chosenShipping) ?? shippingQuotes[0];
   const totalWithShipping = total + (selectedShippingQuote?.cost || 0);
 
-  // The free shipping threshold depends on the total, which changes with the method, the coupon and the cart.
-  const shippingIsStale = shippingQuotes.length > 0 && quotedTotal !== total;
+  // Somebody who already bought does not type the address again.
+  const isLoggedIn = sessionStatus === 'authenticated';
   useEffect(() => {
-    if (!shippingIsStale) return;
-    let active = true;
-    fetchShippingQuotes(form.postalCode, total)
-      .then((quotes) => {
-        if (!active) return;
-        setShippingQuotes(quotes);
-        setQuotedTotal(total);
-        setSelectedShippingMethod((current) => quotes.some((quote) => quote.methodCode === current) ? current : quotes[0].methodCode);
-      })
-      .catch((cause: Error) => {
-        if (!active) return;
-        setShippingQuotes([]);
-        setSelectedShippingMethod('');
-        setShippingError(cause.message);
-      });
-    return () => { active = false; };
-  }, [shippingIsStale, total, form.postalCode]);
+    if (isLoggedIn) getLastDelivery().then(setLastDelivery).catch(() => undefined);
+  }, [isLoggedIn]);
 
   // The cart may keep prices from an earlier visit.
   useEffect(() => {
@@ -192,23 +192,6 @@ export default function CheckoutPage() {
     setCouponInput('');
   };
 
-  const calculateShipping = async () => {
-    setShippingLoading(true);
-    setShippingError('');
-    setShippingQuotes([]);
-    setSelectedShippingMethod('');
-    try {
-      const quotes = await fetchShippingQuotes(form.postalCode, total);
-      setShippingQuotes(quotes);
-      setQuotedTotal(total);
-      setSelectedShippingMethod(quotes[0].methodCode);
-    } catch (shippingError) {
-      setShippingError(shippingError instanceof Error ? shippingError.message : 'No pudimos calcular el envío.');
-    } finally {
-      setShippingLoading(false);
-    }
-  };
-
   const buildWhatsAppUrl = (reference?: string, referenceTotal = totalWithShipping) => {
     const number = storeSettings.whatsappNumber.replace(/\D/g, '');
     if (!number) return '';
@@ -222,7 +205,8 @@ export default function CheckoutPage() {
       `Nombre: ${form.firstName || 'Pendiente'} ${form.lastName || ''}`.trim(),
       form.email ? `Email: ${form.email}` : '',
       form.phone ? `Tel: ${form.phone}` : '',
-      form.address ? `Dirección: ${form.address}` : '',
+      selectedShippingQuote ? `Entrega: ${selectedShippingQuote.methodName}` : '',
+      answer?.needsDelivery && receive === 'delivery' && form.address ? `Dirección: ${form.address}` : '',
       '',
       'Productos:',
       itemsSummary,
@@ -243,6 +227,11 @@ export default function CheckoutPage() {
       setError('Por favor completá los campos obligatorios');
       return;
     }
+    if (answer?.required && !selectedShippingQuote) {
+      setError(receive === 'delivery' && !postalCode ? 'Ingresá tu código postal para calcular el envío.' : 'Elegí cómo querés recibir tu compra.');
+      if (receive === 'delivery') document.getElementById('checkout-postal-code')?.focus();
+      return;
+    }
     const addressError = getAddressError(form.address, selectedShippingQuote?.methodName);
     if (addressError) {
       setError(addressError);
@@ -259,7 +248,12 @@ export default function CheckoutPage() {
       }
 
       const result = await createOrder(
-        { ...form, shippingMethod: selectedShippingMethod },
+        {
+          ...form,
+          address: receive === 'delivery' ? form.address : '',
+          postalCode: receive === 'delivery' ? form.postalCode : '',
+          shippingMethod: selectedShippingQuote?.methodCode ?? '',
+        },
         items,
         coupon?.valid ? coupon.code : null,
         paymentMethod,
@@ -267,6 +261,7 @@ export default function CheckoutPage() {
       );
       if (!result.ok) {
         setError(result.error);
+        setDeliveryAttempt((count) => count + 1);
         updatePrices(await getCartPrices(items.map(({ id, variantId }) => ({ id, variantId }))));
         return;
       }
@@ -299,6 +294,7 @@ export default function CheckoutPage() {
 
   const updateForm = (field: keyof typeof EMPTY_FORM, value: string) => {
     setEdits((prev) => ({ ...prev, [field]: value }));
+    setError('');
   };
 
   if (redirecting) {
@@ -412,7 +408,7 @@ export default function CheckoutPage() {
                         <span className="ch-info-value">{form.phone}</span>
                       </div>
                     )}
-                    {form.address && (
+                    {receive === 'delivery' && form.address && (
                       <div className="ch-info-row">
                         <span className="ch-info-label">Dirección</span>
                         <span className="ch-info-value">{form.address}</span>
@@ -455,8 +451,9 @@ export default function CheckoutPage() {
 
                   {/* Contact fields */}
                   <div className="ch-field-group">
-                    <label className="ch-label">Nombre *</label>
+                    <label className="ch-label" htmlFor="checkout-firstName">Nombre *</label>
                     <input
+                      id="checkout-firstName"
                       type="text"
                       className="ch-input"
                       value={form.firstName}
@@ -468,8 +465,9 @@ export default function CheckoutPage() {
                   </div>
 
                   <div className="ch-field-group">
-                    <label className="ch-label">Apellido *</label>
+                    <label className="ch-label" htmlFor="checkout-lastName">Apellido *</label>
                     <input
+                      id="checkout-lastName"
                       type="text"
                       className="ch-input"
                       value={form.lastName}
@@ -481,8 +479,9 @@ export default function CheckoutPage() {
                   </div>
 
                   <div className="ch-field-group">
-                    <label className="ch-label">Email *</label>
+                    <label className="ch-label" htmlFor="checkout-email">Email *</label>
                     <input
+                      id="checkout-email"
                       type="email"
                       className="ch-input"
                       value={form.email}
@@ -494,8 +493,9 @@ export default function CheckoutPage() {
                   </div>
 
                   <div className="ch-field-group">
-                    <label className="ch-label">Teléfono</label>
+                    <label className="ch-label" htmlFor="checkout-phone">Teléfono {storeSettings.checkoutRequirePhone ? '*' : '(opcional)'}</label>
                     <input
+                      id="checkout-phone"
                       type="tel"
                       className="ch-input"
                       value={form.phone}
@@ -506,65 +506,97 @@ export default function CheckoutPage() {
                     />
                   </div>
 
-                  <div className="ch-divider" />
+                  {(answer?.needsDelivery ?? true) && (
+                    <section aria-labelledby="checkout-delivery" aria-busy={deliveryLoading}>
+                      <div className="ch-divider" />
+                      <h2 id="checkout-delivery" className="ch-subtitle">Entrega</h2>
 
-                  <h2 className="ch-subtitle">Entrega</h2>
+                      {deliveryFailed && (
+                        <div className="ch-error" role="alert">
+                          No pudimos calcular la entrega.{' '}
+                          <button type="button" className="ch-link-btn" onClick={() => setDeliveryAttempt((count) => count + 1)}>Probar de nuevo</button>
+                        </div>
+                      )}
 
-                  <div className="ch-field-group">
-                    <label className="ch-label" htmlFor="checkout-address">
-                      Dirección de entrega {needsAddress(selectedShippingQuote?.methodName) ? '*' : '(opcional)'}
-                    </label>
-                    <input
-                      id="checkout-address"
-                      type="text"
-                      maxLength={300}
-                      autoComplete="street-address"
-                      required={needsAddress(selectedShippingQuote?.methodName)}
-                      aria-describedby="checkout-address-hint"
-                      className="ch-input"
-                      value={form.address}
-                      onChange={(e) => updateForm('address', e.target.value)}
-                      placeholder="Av. Mitre 500, 2° B, San Miguel de Tucumán, Tucumán"
-                    />
-                    <p id="checkout-address-hint" className="ch-payment-hint">Calle y número, piso o departamento, localidad y provincia.</p>
-                  </div>
+                      {answer?.offersDelivery && answer.offersPickup && (
+                        <fieldset className="ch-receive">
+                          <legend className="ch-label">¿Cómo querés recibir tu compra?</legend>
+                          {([['delivery', 'Envío a domicilio'], ['pickup', 'Retiro en persona']] as const).map(([value, label]) => (
+                            <label key={value}>
+                              <input type="radio" name="receive" checked={receive === value} onChange={() => { setChosenReceive(value); setError(''); }} />
+                              <span>{label}</span>
+                            </label>
+                          ))}
+                        </fieldset>
+                      )}
 
-                  <div className="ch-field-group">
-                    <label className="ch-label">Código postal</label>
-                    <div className="ch-shipping-quote-form">
-                      <input
-                        type="text"
-                        className="ch-input"
-                        value={form.postalCode}
-                        onChange={(e) => {
-                          updateForm('postalCode', e.target.value);
-                          setShippingQuotes([]);
-                          setSelectedShippingMethod('');
-                        }}
-                        placeholder="A4000 o 4000"
-                      />
-                      <button type="button" className="ch-btn ch-btn-secondary" onClick={calculateShipping} disabled={shippingLoading}>
-                        {shippingLoading ? 'Calculando...' : 'Calcular envío'}
-                      </button>
-                    </div>
-                    {shippingError && <div className="ch-error">{shippingError}</div>}
-                    {shippingQuotes.length > 0 && (
-                      <div className="ch-shipping-options">
-                        {shippingQuotes.map((quote) => (
-                          <label key={quote.methodCode} className="ch-shipping-option">
-                            <input
-                              type="radio"
-                              name="shippingMethod"
-                              checked={selectedShippingMethod === quote.methodCode}
-                              onChange={() => setSelectedShippingMethod(quote.methodCode)}
-                            />
-                            <span>{quote.methodName}{quote.estimatedDays ? ` · ${quote.estimatedDays}` : ''}</span>
-                            <strong>{quote.cost === 0 ? 'Gratis' : formatPrice(quote.cost)}</strong>
-                          </label>
-                        ))}
+                      {receive === 'delivery' && answer?.offersDelivery && (
+                        <div className="ch-field-group">
+                          <label className="ch-label" htmlFor="checkout-postal-code">Código postal *</label>
+                          <input
+                            id="checkout-postal-code"
+                            type="text"
+                            className="ch-input ch-postal-code"
+                            value={form.postalCode}
+                            onChange={(e) => updateForm('postalCode', e.target.value)}
+                            placeholder="Ej. 4000"
+                            autoComplete="postal-code"
+                            maxLength={12}
+                            required
+                          />
+                          <PostalCodeHelpButton />
+                        </div>
+                      )}
+
+                      <div aria-live="polite">
+                        {shippingQuotes.length > 0 ? (
+                          <div className="ch-field-group ch-shipping-options" role="radiogroup" aria-label={receive === 'pickup' ? 'Dónde retirar' : 'Tipo de envío'}>
+                            {shippingQuotes.map((quote) => (
+                              <label key={quote.methodCode} className="ch-shipping-option">
+                                <input
+                                  type="radio"
+                                  name="shippingMethod"
+                                  checked={selectedShippingQuote?.methodCode === quote.methodCode}
+                                  onChange={() => setChosenShipping(quote.methodCode)}
+                                />
+                                <span>{quote.methodName}{quote.estimatedDays ? ` · ${quote.estimatedDays}` : ''}</span>
+                                <strong>{quote.cost === 0 ? 'Gratis' : formatPrice(quote.cost)}</strong>
+                              </label>
+                            ))}
+                          </div>
+                        ) : receive === 'delivery' && answer?.offersDelivery && postalCode && !deliveryFailed && (
+                          <p className="ch-payment-hint">
+                            {deliveryLoading
+                              ? 'Calculando el envío…'
+                              : `No hacemos envíos a ese código postal.${answer.offersPickup ? ' Podés elegir retiro en persona.' : ''}`}
+                          </p>
+                        )}
                       </div>
-                    )}
-                  </div>
+
+                      {receive === 'delivery' && answer && (
+                        <div className="ch-field-group">
+                          <label className="ch-label" htmlFor="checkout-address">Dirección de entrega {answer.required ? '*' : '(opcional)'}</label>
+                          <input
+                            id="checkout-address"
+                            type="text"
+                            maxLength={300}
+                            autoComplete="street-address"
+                            required={answer.required}
+                            aria-describedby="checkout-address-hint"
+                            className="ch-input"
+                            value={form.address}
+                            onChange={(e) => updateForm('address', e.target.value)}
+                            placeholder="Av. Mitre 500, 2° B, San Miguel de Tucumán, Tucumán"
+                          />
+                          <p id="checkout-address-hint" className="ch-payment-hint">
+                            Calle y número, piso o departamento, localidad y provincia.
+                            {lastDelivery?.address && edits.address === undefined && ' Es la de tu última compra: cambiala si hace falta.'}
+                            {!answer.required && ' Después de la compra coordinamos la entrega con vos.'}
+                          </p>
+                        </div>
+                      )}
+                    </section>
+                  )}
 
                   {storeSettings.checkoutNoteEnabled && (
                     <div className="ch-field-group">
@@ -608,7 +640,7 @@ export default function CheckoutPage() {
 
                   {(availableMethods.length > 0 || !(storeSettings.paymentWhatsappEnabled && storeSettings.whatsappCheckoutEnabled &&
                     storeSettings.whatsappOrderMode === 'quick' && storeSettings.whatsappNumber)) && (
-                    <button type="submit" className="ch-btn ch-btn-primary ch-btn-full" disabled={loading || shippingIsStale}>
+                    <button type="submit" className="ch-btn ch-btn-primary ch-btn-full" disabled={loading || deliveryLoading}>
                       {loading ? 'Procesando...' : 'Continuar'}
                     </button>
                   )}
@@ -676,11 +708,13 @@ export default function CheckoutPage() {
                   </>
                 )}
 
-                {selectedShippingQuote && (
+                {selectedShippingQuote ? (
                   <div className="ch-summary-row">
-                    <span>Envío ({selectedShippingQuote.methodName})</span>
+                    <span>{selectedShippingQuote.isPickup ? selectedShippingQuote.methodName : `Envío (${selectedShippingQuote.methodName})`}</span>
                     <span>{selectedShippingQuote.cost === 0 ? 'Gratis' : formatPrice(selectedShippingQuote.cost)}</span>
                   </div>
+                ) : answer?.required && (
+                  <div className="ch-summary-row"><span>Envío</span><span>Falta calcular</span></div>
                 )}
 
                 <div className="ch-summary-divider" />
