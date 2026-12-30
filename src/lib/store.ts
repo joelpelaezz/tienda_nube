@@ -164,5 +164,11 @@ export const useCartStore = create<CartState>()(
   getItemCount: () => {
     return get().items.reduce((sum, item) => sum + item.quantity, 0);
   },
-}), { name: 'tiendanube-cart' })
+}), {
+  name: 'tiendanube-cart',
+  // Only the products are saved: an open drawer would cover the next page after a reload.
+  partialize: ({ items }) => ({ items }),
+  // Carts saved by earlier versions also say whether the drawer was open.
+  merge: (saved, current) => ({ ...current, items: (saved as Partial<CartState> | undefined)?.items ?? current.items }),
+})
 );

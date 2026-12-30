@@ -325,7 +325,7 @@ export default function CheckoutPage() {
   }
 
   const needsLogin = sessionStatus === 'unauthenticated';
-  const currentStepIndex = step === 'form' ? 1 : 2;
+  const currentStepIndex = step === 'form' ? 2 : 3;
 
   return (
     <>
@@ -356,7 +356,7 @@ export default function CheckoutPage() {
                 const isDone = stepNum < currentStepIndex;
                 const isActive = stepNum === currentStepIndex;
                 return (
-                  <div key={s.id} className="ch-step">
+                  <div key={s.id} className="ch-step" aria-current={isActive ? 'step' : undefined}>
                     <div className={`ch-step-circle ${isDone ? 'ch-step-done' : ''} ${isActive ? 'ch-step-active' : ''}`}>
                       {isDone ? (
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
