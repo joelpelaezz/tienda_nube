@@ -2,10 +2,10 @@
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import LogoutButton from '@/components/LogoutButton';
-import { findActiveNavItem, getNavGroups, type AdminNavBadge } from '@/lib/admin/navigation';
+import { countPendingWork, findActiveNavItem, getNavSections, type AdminNavBadge, type AdminNavCounts, type AdminNavItem, type AdminNavSection } from '@/lib/admin/navigation';
 import { ROLES, type StaffRole } from '@/lib/permissions';
 import AdminSearch from './AdminSearch';
 import NavIcon from './NavIcon';
@@ -36,19 +36,97 @@ function useCollapsedSidebar() {
 }
 
 const BADGE_LABELS: Record<AdminNavBadge, string> = {
+  toCollect: 'pedidos por cobrar',
+  toShip: 'pedidos por enviar',
   toPack: 'pedidos por empaquetar',
   messages: 'mensajes nuevos',
 };
 
-function Sidebar({ badges, collapsed, mobileOpen, onToggle, onNavigate }: {
-  badges: Partial<Record<AdminNavBadge, number>>;
+function NavBadge({ count, label }: { count: number; label: string }) {
+  return count > 0 ? <span className="admin-nav-badge" aria-label={`${count} ${label}`}>{count}</span> : null;
+}
+
+/** The name opens the first option; the arrow only shows the rest. */
+function NavSection({ section, active, badges, collapsed, onNavigate }: {
+  section: AdminNavSection;
+  active: AdminNavItem | undefined;
+  badges: AdminNavCounts;
+  collapsed: boolean;
+  onNavigate: () => void;
+}) {
+  const [first] = section.items;
+  const hasMenu = section.items.length > 1;
+  const isActive = section.items.some((item) => item.href === active?.href);
+  // The choice lasts until the page changes: then only the section in use stays open.
+  const [toggled, setToggled] = useState<{ from: string | undefined; open: boolean } | null>(null);
+  const open = hasMenu && (toggled && toggled.from === active?.href ? toggled.open : isActive);
+  const [flyoutTop, setFlyoutTop] = useState(0);
+  const menuId = `admin-nav-${section.icon}`;
+
+  // Collapsed, the options float beside the icon, always inside the screen.
+  const placeFlyout = (event: React.SyntheticEvent<HTMLLIElement>) => {
+    if (!collapsed || !hasMenu) return;
+    const height = section.items.length * 36 + 48;
+    setFlyoutTop(Math.max(8, Math.min(event.currentTarget.getBoundingClientRect().top, window.innerHeight - height)));
+  };
+
+  return (
+    <li className={`admin-nav-section ${open ? 'is-open' : ''}`} onMouseEnter={placeFlyout} onFocus={placeFlyout}>
+      <div className="admin-nav-row">
+        <Link
+          href={first.href}
+          className={`admin-nav-item ${isActive ? 'active' : ''}`}
+          aria-current={!hasMenu && isActive ? 'page' : undefined}
+          title={collapsed && !hasMenu ? section.label : undefined}
+          onClick={onNavigate}
+        >
+          <span className="admin-nav-icon"><NavIcon name={section.icon} /></span>
+          <span className="admin-nav-label">{section.label}</span>
+          {!open && <NavBadge count={countPendingWork(section, badges)} label="pendientes" />}
+        </Link>
+        {hasMenu && (
+          <button
+            type="button"
+            className="admin-nav-toggle"
+            aria-expanded={open}
+            aria-controls={menuId}
+            aria-label={`Opciones de ${section.label}`}
+            onClick={() => setToggled({ from: active?.href, open: !open })}
+          >
+            <NavIcon name="chevron" size={16} />
+          </button>
+        )}
+      </div>
+      {hasMenu && (
+        <ul className="admin-nav-sub" id={menuId} style={collapsed ? { top: flyoutTop } : undefined}>
+          <li className="admin-nav-sub-title" aria-hidden="true">{section.label}</li>
+          {section.items.map((item) => (
+            <li key={item.href}>
+              <Link
+                href={item.href}
+                className={`admin-nav-subitem ${item.href === active?.href ? 'active' : ''}`}
+                aria-current={item.href === active?.href ? 'page' : undefined}
+                onClick={onNavigate}
+              >
+                <span>{item.label}</span>
+                {item.badge && <NavBadge count={badges[item.badge] ?? 0} label={BADGE_LABELS[item.badge]} />}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+function Sidebar({ active, badges, collapsed, mobileOpen, onToggle, onNavigate }: {
+  active: AdminNavItem | undefined;
+  badges: AdminNavCounts;
   collapsed: boolean;
   mobileOpen: boolean;
   onToggle: () => void;
   onNavigate: () => void;
 }) {
-  const pathname = usePathname();
-  const activeHref = findActiveNavItem(pathname)?.href;
   const role = useStaffRole();
 
   return (
@@ -59,30 +137,11 @@ function Sidebar({ badges, collapsed, mobileOpen, onToggle, onNavigate }: {
       </Link>
 
       <nav className="admin-nav" aria-label="Administración">
-        {getNavGroups(role).map((group) => (
-          <div key={group.title ?? 'main'} className="admin-nav-group">
-            {group.title && <div className="admin-nav-section-title">{group.title}</div>}
-            {group.items.map((item) => {
-              const count = item.badge ? badges[item.badge] ?? 0 : 0;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`admin-nav-item ${item.href === activeHref ? 'active' : ''}`}
-                  aria-current={item.href === activeHref ? 'page' : undefined}
-                  title={collapsed ? item.label : undefined}
-                  onClick={onNavigate}
-                >
-                  <span className="admin-nav-icon"><NavIcon name={item.icon} /></span>
-                  <span className="admin-nav-label">{item.label}</span>
-                  {item.badge && count > 0 && (
-                    <span className="admin-nav-badge" aria-label={`${count} ${BADGE_LABELS[item.badge]}`}>{count}</span>
-                  )}
-                </Link>
-              );
-            })}
-          </div>
-        ))}
+        <ul className="admin-nav-list">
+          {getNavSections(role).map((section) => (
+            <NavSection key={section.label} section={section} active={active} badges={badges} collapsed={collapsed} onNavigate={onNavigate} />
+          ))}
+        </ul>
       </nav>
 
       <button type="button" className="admin-sidebar-toggle" onClick={onToggle} aria-expanded={!collapsed}>
@@ -119,6 +178,8 @@ function UserMenu() {
 
 export default function AdminLayout({ role, children }: { role: StaffRole; children: React.ReactNode }) {
   const pathname = usePathname();
+  const active = findActiveNavItem(pathname, useSearchParams().get('status'));
+  const activeSection = getNavSections(role).find((section) => section.items.some((item) => item.href === active?.href));
   const { collapsed, toggle } = useCollapsedSidebar();
   const [mobileOpen, setMobileOpen] = useState(false);
   const { notifications, ...badges } = useAdminActivity();
@@ -138,7 +199,7 @@ export default function AdminLayout({ role, children }: { role: StaffRole; child
       {mobileOpen && <div className="admin-mobile-overlay" onClick={() => setMobileOpen(false)} aria-hidden="true" />}
 
       <div className="admin-layout">
-        <Sidebar badges={badges} collapsed={collapsed} mobileOpen={mobileOpen} onToggle={toggle} onNavigate={() => setMobileOpen(false)} />
+        <Sidebar active={active} badges={badges} collapsed={collapsed} mobileOpen={mobileOpen} onToggle={toggle} onNavigate={() => setMobileOpen(false)} />
 
         <div className={`admin-main-wrapper ${collapsed ? 'sidebar-collapsed' : ''}`}>
           <header className="admin-topbar">
@@ -151,7 +212,10 @@ export default function AdminLayout({ role, children }: { role: StaffRole; child
             >
               <NavIcon name="menu" size={20} />
             </button>
-            <span className="admin-topbar-section">{findActiveNavItem(pathname)?.label ?? 'Administración'}</span>
+            <span className="admin-topbar-section">
+              {activeSection && activeSection.label !== active?.label && <>{activeSection.label} <span aria-hidden="true">/</span> </>}
+              <strong>{active?.label ?? 'Administración'}</strong>
+            </span>
             <AdminSearch />
             <a href="/" target="_blank" rel="noopener noreferrer" className="admin-topbar-store" aria-label="Ver tienda en una pestaña nueva">
               <NavIcon name="external" size={16} />

@@ -37,7 +37,7 @@ export default function AdminSearch() {
   const encoded = encodeURIComponent(term);
   const options = term
     ? [
-        ...searchNavigation(term, role).slice(0, 5).map((section) => ({ ...section, hint: 'Ir a la sección' })),
+        ...searchNavigation(term, role).slice(0, 5).map((section) => ({ label: section.label, href: section.href, hint: section.section === section.label ? 'Ir a la sección' : section.section })),
         ...SEARCHES.filter(({ permission }) => can(role, permission))
           .map(({ label, path }) => ({ label: `“${term}” en ${label}`, href: `${path}?search=${encoded}`, hint: 'Buscar' })),
       ]

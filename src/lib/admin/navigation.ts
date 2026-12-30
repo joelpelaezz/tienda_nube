@@ -1,88 +1,120 @@
-import { CONFIG_SECTIONS } from '@/app/admin/configuracion/sections';
+import { getConfigSection } from '@/app/admin/configuracion/sections';
 import { can, type Permission, type StaffRole } from '@/lib/permissions';
 
-export type AdminNavBadge = 'toPack' | 'messages';
+export type AdminNavBadge = 'toCollect' | 'toPack' | 'toShip' | 'messages';
+export type AdminNavCounts = Partial<Record<AdminNavBadge, number>>;
 
 export type AdminNavItem = {
   label: string;
   href: string;
-  icon: string;
-  /** Without it, the whole team sees the section. */
+  /** Without it, the whole team sees the option. */
   permission?: Permission;
-  /** Pending work shown next to the item. */
+  /** Pending work shown next to the option. */
   badge?: AdminNavBadge;
-  /** Other words people use to look for this section. */
+  /** Other words people use to look for it. */
   keywords?: string;
 };
 
-// Only finished sections belong here: every entry must lead to a working page.
-export const ADMIN_NAV_GROUPS: { title?: string; items: AdminNavItem[] }[] = [
+export type AdminNavSection = { label: string; icon: string; items: AdminNavItem[] };
+
+/** Name and address come from the settings registry, so both menus agree. */
+function setting(slug: string): AdminNavItem {
+  const { label, href, description } = getConfigSection(slug)!;
+  return { label, href, permission: 'settings', keywords: `${description} configuración` };
+}
+
+// Only finished pages belong here: every option must lead to a working page.
+// The first option of a section is the one that opens when the section is clicked.
+export const ADMIN_NAV_SECTIONS: AdminNavSection[] = [
+  { label: 'Inicio', icon: 'home', items: [{ label: 'Inicio', href: '/admin/dashboard', permission: 'reports', keywords: 'resumen panel métricas' }] },
+  { label: 'Notificaciones', icon: 'bell', items: [{ label: 'Notificaciones', href: '/admin/notificaciones', keywords: 'avisos alertas pendientes' }] },
   {
+    label: 'Ventas',
+    icon: 'bag',
     items: [
-      { label: 'Inicio', href: '/admin/dashboard', permission: 'reports', icon: 'home', keywords: 'resumen panel métricas' },
-      { label: 'Notificaciones', href: '/admin/notificaciones', icon: 'bell', keywords: 'avisos alertas pendientes' },
+      { label: 'Todas las ventas', href: '/admin/ventas', permission: 'orders.view', keywords: 'pedidos órdenes' },
+      { label: 'Por cobrar', href: '/admin/ventas?status=por-cobrar', permission: 'orders.manage', badge: 'toCollect', keywords: 'ventas pedidos pendientes de pago' },
+      { label: 'Por empaquetar', href: '/admin/ventas?status=por-empaquetar', permission: 'orders.view', badge: 'toPack', keywords: 'ventas pedidos pagados preparar' },
+      { label: 'Por enviar', href: '/admin/ventas?status=por-enviar', permission: 'orders.view', badge: 'toShip', keywords: 'ventas pedidos despachar' },
     ],
   },
   {
-    title: 'Vender',
+    label: 'Productos',
+    icon: 'box',
     items: [
-      { label: 'Ventas', href: '/admin/ventas', permission: 'orders.view', icon: 'bag', badge: 'toPack', keywords: 'pedidos órdenes' },
-      { label: 'Clientes', href: '/admin/clientes', permission: 'customers', icon: 'users', keywords: 'compradores' },
-      { label: 'Mensajes', href: '/admin/clientes/mensajes', permission: 'customers', icon: 'mail', badge: 'messages', keywords: 'contacto consultas' },
-      { label: 'Descuentos', href: '/admin/descuentos', permission: 'marketing', icon: 'percent', keywords: 'cupones promociones códigos' },
+      { label: 'Todos los productos', href: '/admin/productos', permission: 'catalog', keywords: 'artículos precios catálogo' },
+      { label: 'Agregar producto', href: '/admin/productos/new', permission: 'catalog', keywords: 'nuevo cargar crear artículo' },
+      { label: 'Inventario', href: '/admin/inventario', permission: 'stock', keywords: 'stock existencias' },
+      { label: 'Categorías', href: '/admin/categorias', permission: 'catalog', keywords: 'secciones' },
+      { label: 'Variaciones', href: '/admin/variaciones', permission: 'catalog', keywords: 'variantes talles colores' },
     ],
   },
   {
-    title: 'Catálogo',
+    label: 'Clientes',
+    icon: 'users',
     items: [
-      { label: 'Productos', href: '/admin/productos', permission: 'catalog', icon: 'box', keywords: 'artículos precios' },
-      { label: 'Inventario', href: '/admin/inventario', permission: 'stock', icon: 'layers', keywords: 'stock existencias' },
-      { label: 'Categorías', href: '/admin/categorias', permission: 'catalog', icon: 'folder', keywords: 'secciones' },
-      { label: 'Variaciones', href: '/admin/variaciones', permission: 'catalog', icon: 'swatch', keywords: 'variantes talles colores' },
+      { label: 'Todos los clientes', href: '/admin/clientes', permission: 'customers', keywords: 'compradores' },
+      { label: 'Mensajes', href: '/admin/clientes/mensajes', permission: 'customers', badge: 'messages', keywords: 'contacto consultas' },
     ],
   },
   {
-    title: 'Tienda',
+    label: 'Marketing',
+    icon: 'percent',
     items: [
-      { label: 'Medios de envío', href: '/admin/envios', permission: 'settings', icon: 'truck', keywords: 'correo código postal costos' },
-      { label: 'Suscriptores', href: '/admin/suscripciones', permission: 'marketing', icon: 'send', keywords: 'newsletter suscripciones' },
-      { label: 'Comunicaciones', href: '/admin/comunicaciones', permission: 'marketing', icon: 'message', keywords: 'whatsapp eventos' },
-      { label: 'Usuarios', href: '/admin/usuarios', permission: 'team', icon: 'shield', keywords: 'equipo roles permisos cuentas administradores moderadores' },
-      { label: 'Configuración', href: '/admin/configuracion', permission: 'settings', icon: 'settings', keywords: 'ajustes opciones' },
+      { label: 'Descuentos', href: '/admin/descuentos', permission: 'marketing', keywords: 'cupones promociones códigos' },
+      { label: 'Suscriptores', href: '/admin/suscripciones', permission: 'marketing', keywords: 'newsletter suscripciones' },
+      { label: 'Comunicaciones', href: '/admin/comunicaciones', permission: 'marketing', keywords: 'whatsapp eventos' },
+    ],
+  },
+  {
+    label: 'Tienda online',
+    icon: 'store',
+    items: ['banner-carrusel', 'franja-promocional', 'redes-compartir', 'whatsapp', 'footer', 'paginas-legales'].map(setting),
+  },
+  {
+    label: 'Configuración',
+    icon: 'settings',
+    items: [
+      { label: 'Todas las opciones', href: '/admin/configuracion', permission: 'settings', keywords: 'ajustes configuración' },
+      ...['datos-tienda', 'medios-pago', 'medios-envio', 'opciones-checkout'].map(setting),
+      { label: 'Usuarios', href: '/admin/usuarios', permission: 'team', keywords: 'equipo roles permisos cuentas administradores moderadores' },
+      setting('optimizacion-imagenes'),
     ],
   },
 ];
 
-export const ADMIN_NAV_ITEMS: AdminNavItem[] = ADMIN_NAV_GROUPS.flatMap((group) => group.items);
+export const ADMIN_NAV_ITEMS: AdminNavItem[] = ADMIN_NAV_SECTIONS.flatMap((section) => section.items);
 
-const isVisible = (item: AdminNavItem, role: StaffRole) => !item.permission || can(role, item.permission);
+/** Menu of a role, without empty sections. A section with a single option takes its name. */
+export const getNavSections = (role: StaffRole): AdminNavSection[] => ADMIN_NAV_SECTIONS
+  .map((section) => ({ ...section, items: section.items.filter((item) => !item.permission || can(role, item.permission)) }))
+  .filter((section) => section.items.length > 0)
+  .map((section) => (section.items.length === 1 ? { ...section, label: section.items[0].label } : section));
 
-/** Menu of a role, without empty groups. */
-export const getNavGroups = (role: StaffRole) => ADMIN_NAV_GROUPS
-  .map((group) => ({ ...group, items: group.items.filter((item) => isVisible(item, role)) }))
-  .filter((group) => group.items.length > 0);
-
-/** First section of the role's own work. */
+/** First option of the role's own work. */
 export const getAdminHome = (role: StaffRole): string =>
   ADMIN_NAV_ITEMS.find((item) => item.permission && can(role, item.permission))?.href ?? '/admin/notificaciones';
 
-export function findActiveNavItem(pathname: string): AdminNavItem | undefined {
-  return ADMIN_NAV_ITEMS
-    .filter((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))
-    .sort((a, b) => b.href.length - a.href.length)[0];
+export function findActiveNavItem(pathname: string, status?: string | null): AdminNavItem | undefined {
+  return ADMIN_NAV_ITEMS.find((item) => status && item.href === `${pathname}?status=${status}`)
+    ?? ADMIN_NAV_ITEMS
+      .filter((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))
+      .sort((a, b) => b.href.length - a.href.length)[0];
 }
 
-function normalize(text: string): string {
-  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-}
+/** Unpaid orders wait for the buyer, so they do not count. */
+export const countPendingWork = (section: AdminNavSection, counts: AdminNavCounts): number =>
+  section.items.reduce((sum, { badge }) => sum + (badge && badge !== 'toCollect' ? counts[badge] ?? 0 : 0), 0);
 
-export function searchNavigation(query: string, role: StaffRole): { label: string; href: string }[] {
-  const term = normalize(query.trim());
-  if (!term) return [];
-  const sections = [
-    ...ADMIN_NAV_ITEMS.filter((item) => isVisible(item, role)).map((item) => ({ label: item.label, href: item.href, text: `${item.label} ${item.keywords ?? ''}` })),
-    ...CONFIG_SECTIONS.filter((section) => !section.external && can(role, 'settings'))
-      .map((section) => ({ label: section.label, href: section.href, text: `${section.label} ${section.description}` })),
-  ];
-  return sections.filter((section) => normalize(section.text).includes(term)).map(({ label, href }) => ({ label, href }));
+const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+export function searchNavigation(query: string, role: StaffRole): { label: string; href: string; section: string }[] {
+  const words = normalize(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  return getNavSections(role).flatMap((section) => section.items
+    .filter((item) => {
+      const text = normalize(`${item.label} ${item.keywords ?? ''}`);
+      return words.every((word) => text.includes(word));
+    })
+    .map(({ label, href }) => ({ label, href, section: section.label })));
 }
