@@ -111,7 +111,7 @@ The form saves the method and replaces all its zones in one transaction. A metho
 
 ### Store settings
 
-Settings are string key/value rows in `settings`, mapped to the typed `StoreSettings` in `src/app/admin/configuracion/actions.ts`. To add one, extend the interface and its default in `getSettings()`; `saveSettings()` derives the snake_case key from the camelCase name. The settings menu is driven by `src/app/admin/configuracion/sections.ts`.
+Settings are string key/value rows in `settings`, mapped to the typed `StoreSettings` in `src/app/admin/configuracion/actions.ts`. To add one, extend the interface and its default in `getSettings()`; `saveSettings()` derives the snake_case key from the camelCase name. The settings pages are listed in `src/app/admin/configuracion/sections.ts`; add new ones to the menu too.
 
 Social profiles are defined once in `src/lib/social.ts` (networks, accepted hosts, link cleanup), which both the settings page and the store use. A network without a configured profile is not shown; never add a fallback link in the code.
 
@@ -158,7 +158,7 @@ Notifications are not stored: `src/lib/admin/notifications-data.ts` reads them f
 
 ### Admin shell
 
-The menu and the topbar search are both driven by `src/lib/admin/navigation.ts`. Its test fails if an entry points to a missing or `ComingSoon` page, so unfinished sections stay out of the menu. Use `formatPrice()` from `src/lib/utils/format.ts` for amounts instead of a local formatter. Customer-facing overlays go inside `StorefrontOnly` in the root layout.
+The menu and the topbar search are both driven by `src/lib/admin/navigation.ts`: sections with their options, some of them order queues (`/admin/ventas?status=…`). The settings pages take their name and address from `configuracion/sections.ts`, and every one must be in the menu, because the settings area has no menu of its own. Its test fails if an entry points to a missing or `ComingSoon` page, so unfinished sections stay out of the menu. Use `formatPrice()` from `src/lib/utils/format.ts` for amounts instead of a local formatter. Customer-facing overlays go inside `StorefrontOnly` in the root layout.
 
 ## Environment variables
 
