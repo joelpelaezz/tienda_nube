@@ -124,7 +124,7 @@ Creating and editing a product share one client form, `src/components/admin/prod
 
 ### Sharing on social networks
 
-`/admin/productos/<id>/compartir` builds the picture and the text of a post, and the merchant publishes them by hand (TikTok does not accept tools made for one's own account). Texts, prices, formats and networks are in `src/lib/products/social-post.ts`. The picture is drawn in the browser as a JPEG, because Instagram takes no WebP, and photos are loaded through `/_next/image`: from another origin the canvas could not be exported.
+`/admin/productos/<id>/compartir` builds the picture and the text of a post, and the merchant publishes them by hand (TikTok does not accept tools made for one's own account). Texts, prices, formats and networks are in `src/lib/products/social-post.ts`. The picture repeats the store's product card (`draw.ts` copies the colors of `.product-card` by hand, so change both), without a buy button because a picture cannot be tapped. The picture is drawn in the browser as a JPEG, because Instagram takes no WebP, and photos are loaded through `/_next/image`: from another origin the canvas could not be exported.
 
 ### Product list
 

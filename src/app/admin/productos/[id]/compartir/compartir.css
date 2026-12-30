@@ -17,7 +17,9 @@
 .share-text { width: 100%; height: auto; line-height: 1.5; resize: vertical; }
 .share-actions { margin-top: var(--nimbus-space-4); }
 .share-actions .admin-btn { min-height: 44px; }
-.share-message { min-height: 1.5em; margin: var(--nimbus-space-2) 0 0; font-size: var(--nimbus-fs-body); }
+.share-message { padding: var(--nimbus-space-3) var(--nimbus-space-4); margin: 0; border-radius: var(--nimbus-radius-md); background: var(--nimbus-success-surface); color: var(--nimbus-success-text-low); font-size: var(--nimbus-fs-body); }
+.share-message:empty { position: absolute; padding: 0; }
+.share-link { width: 100%; }
 
 @media (max-width: 900px) {
   .share-grid { grid-template-columns: minmax(0, 1fr); gap: var(--nimbus-space-4); }

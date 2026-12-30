@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Image from 'next/image';
 import NavIcon from '@/components/admin/NavIcon';
-import { SHARE_NETWORKS, SOCIAL_FORMATS, buildSocialText, type ShareNetwork, type SocialFormat, type SocialProduct } from '@/lib/products/social-post';
+import { SHARE_NETWORKS, SOCIAL_FORMATS, buildSocialText, getLinkHelp, getShareClipboard, type ShareNetwork, type SocialFormat, type SocialProduct } from '@/lib/products/social-post';
 import { drawSocialImage } from './draw';
 
 const subscribe = () => () => {};
@@ -20,6 +20,7 @@ const copy = (text: string) => (navigator.clipboard ? navigator.clipboard.writeT
 export default function ShareKit({ slug, photos, product }: { slug: string; photos: string[]; product: SocialProduct }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
+  const linkRef = useRef<HTMLInputElement>(null);
   const canShare = useSyncExternalStore(subscribe, canShareImages, () => false);
   const [network, setNetwork] = useState<ShareNetwork>('instagram');
   const [chosenFormat, setChosenFormat] = useState<SocialFormat>('post');
@@ -48,19 +49,20 @@ export default function ShareKit({ slug, photos, product }: { slug: string; phot
 
   const fileName = `${slug}-${format === 'story' ? 'historia' : 'publicacion'}.jpg`;
 
-  const copyText = () => copy(text).then(
-    () => setMessage('Texto copiado.'),
-    () => { textRef.current?.select(); setMessage('No pudimos copiarlo: quedó seleccionado para que lo copies vos.'); },
+  const copyFrom = (value: string, field: HTMLInputElement | HTMLTextAreaElement | null, done: string) => copy(value).then(
+    () => setMessage(done),
+    () => { field?.select(); setMessage('No pudimos copiarlo: quedó seleccionado para que lo copies vos.'); },
   );
 
   const share = async () => {
     if (!image) return;
     setMessage('');
     // Instagram and TikTok drop the text that comes with a photo, so it also goes to the clipboard.
-    const copied = copy(text).then(() => true, () => false);
+    const clipboard = getShareClipboard(network, format, text, product.url);
+    const copied = copy(clipboard.value).then(() => true, () => false);
     try {
       await navigator.share({ files: [new File([image], fileName, { type: 'image/jpeg' })], text });
-      if (await copied) setMessage('También copiamos el texto: si no aparece en la publicación, pegalo.');
+      if (await copied) setMessage(clipboard.isLink ? 'También copiamos el enlace: pegalo en el sticker Enlace.' : 'También copiamos el texto: si no aparece en la publicación, pegalo.');
     } catch (error) {
       if (!(error instanceof DOMException && error.name === 'AbortError')) setMessage('No pudimos abrir el menú para compartir. Descargá la imagen y subila desde la red.');
     }
@@ -132,14 +134,27 @@ export default function ShareKit({ slug, photos, product }: { slug: string; phot
           <div className="share-actions">
             {canShare && <button type="button" className="admin-btn admin-btn-primary" onClick={share} disabled={!image}><NavIcon name="send" size={16} /> Compartir</button>}
             <button type="button" className={`admin-btn ${canShare ? 'admin-btn-secondary' : 'admin-btn-primary'}`} onClick={download} disabled={!image}>Descargar imagen</button>
-            <button type="button" className="admin-btn admin-btn-secondary" onClick={copyText}>Copiar texto</button>
+            <button type="button" className="admin-btn admin-btn-secondary" onClick={() => copyFrom(text, textRef.current, 'Texto copiado.')}>Copiar texto</button>
           </div>
-          <p className="share-message" role="status">{message}</p>
           <p className="admin-field-help">
             {canShare
               ? `Tocá Compartir y elegí ${SHARE_NETWORKS[network].label}. Revisá todo antes de publicar.`
               : 'Descargá la imagen y copiá el texto. Desde el celular, esta misma pantalla abre las redes directamente.'}
           </p>
+        </section>
+
+        <p className="share-message" role="status">{message}</p>
+
+        <section className="admin-card">
+          <label className="share-label" htmlFor="share-link">Enlace al producto</label>
+          <input id="share-link" ref={linkRef} className="admin-input share-link" readOnly value={product.url} onFocus={(event) => event.target.select()} />
+          <p className="admin-field-help">{getLinkHelp(network, format)}</p>
+          <div className="share-actions">
+            <button type="button" className="admin-btn admin-btn-secondary" onClick={() => copyFrom(product.url, linkRef.current, 'Enlace copiado.')}>Copiar enlace</button>
+            {network === 'facebook' && format === 'post' && (
+              <a className="admin-btn admin-btn-secondary" href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(product.url)}`} target="_blank" rel="noopener noreferrer">Publicar el enlace en Facebook</a>
+            )}
+          </div>
         </section>
       </div>
     </div>
