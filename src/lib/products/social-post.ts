@@ -1,12 +1,12 @@
 import { getTransferPriceCents } from '@/lib/checkout-totals';
-import { getPricePresentation, isSellablePrice } from '@/lib/products/pricing';
+import { getDiscountPercent, getPricePresentation, isSellablePrice } from '@/lib/products/pricing';
 import { formatPrice } from '@/lib/utils/format';
 
 /** Texts and measures of the "share" page of a product. The merchant posts them by hand. */
 export const SOCIAL_FORMATS = {
-  post: { label: 'Publicación', width: 1080, height: 1350, photoHeight: 930 },
+  post: { label: 'Publicación', width: 1080, height: 1350, photoTop: 0, photoBottom: 750, buttonTop: 1192 },
   // Networks cover the top and the last part of a story with their own buttons.
-  story: { label: 'Historia', width: 1080, height: 1920, photoHeight: 1180 },
+  story: { label: 'Historia', width: 1080, height: 1920, photoTop: 220, photoBottom: 1040, buttonTop: 1482 },
 } as const;
 export type SocialFormat = keyof typeof SOCIAL_FORMATS;
 
@@ -18,7 +18,7 @@ export const SHARE_NETWORKS = {
 } as const satisfies Record<string, { label: string; formats: readonly SocialFormat[]; links: boolean }>;
 export type ShareNetwork = keyof typeof SHARE_NETWORKS;
 
-export type SocialPrice = { label: string; before: string | null; transfer: string | null };
+export type SocialPrice = { label: string; before: string | null; discount: number | null; transfer: string | null };
 export type SocialProduct = {
   name: string;
   description: string;
@@ -40,13 +40,15 @@ export function getSocialPrice(product: Prices & { priceTransfer: number | null;
 
   const finals = prices.map(({ finalPrice }) => finalPrice!);
   const min = Math.min(...finals);
-  if (min !== Math.max(...finals)) return { label: `Desde ${formatPrice(min)}`, before: null, transfer: null };
+  if (min !== Math.max(...finals)) return { label: `Desde ${formatPrice(min)}`, before: null, discount: null, transfer: null };
 
   const sameRegular = prices.every(({ regularPrice }) => regularPrice === prices[0].regularPrice);
+  const regular = sameRegular && prices[0].isOnSale ? prices[0].regularPrice : null;
   const transfer = transferDiscount === null ? min : getTransferPriceCents(min, product.priceTransfer, transferDiscount);
   return {
     label: formatPrice(min),
-    before: sameRegular && prices[0].isOnSale ? formatPrice(prices[0].regularPrice) : null,
+    before: regular === null ? null : formatPrice(regular),
+    discount: getDiscountPercent(regular, min),
     transfer: transfer < min ? formatPrice(transfer) : null,
   };
 }
@@ -81,6 +83,21 @@ export function buildSocialText(network: ShareNetwork, product: SocialProduct, s
     SHARE_NETWORKS[network].links ? `Conseguilo acá: ${product.url}` : `Conseguilo en ${product.site}`,
     tags.join(' '),
   ].filter(Boolean).join('\n\n');
+}
+
+/** Pictures cannot carry a link: each network has its own place for it. */
+export function getLinkHelp(network: ShareNetwork, format: SocialFormat): string {
+  if (network === 'tiktok') return 'TikTok no abre enlaces en el texto. Si tu cuenta lo permite, ponelo en tu perfil.';
+  if (format === 'story') return 'En la historia, agregá el sticker Enlace y pegalo ahí. Quien lo toque va al producto.';
+  return network === 'facebook'
+    ? 'El enlace ya va en el texto. Si querés que al tocar la foto se abra el producto, publicá el enlace en Facebook: muestra la foto del producto, sin este diseño.'
+    : 'Instagram no abre enlaces en el texto de una publicación. Ponelo en tu perfil, o compartí una historia con el sticker Enlace.';
+}
+
+/** What goes to the clipboard when sharing. Stories have no text, and there the link is what has to be pasted. */
+export function getShareClipboard(network: ShareNetwork, format: SocialFormat, text: string, url: string) {
+  const isLink = network !== 'tiktok' && format === 'story';
+  return { value: isLink ? url : text, isLink };
 }
 
 /** Splits a text in lines. What does not fit in the last one ends with "…". */

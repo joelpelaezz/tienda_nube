@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { buildSocialText, containRect, coverRect, getSocialPrice, shorten, toHashtag, wrapLines, type SocialProduct } from './social-post';
+import { buildSocialText, containRect, coverRect, getLinkHelp, getShareClipboard, getSocialPrice, shorten, toHashtag, wrapLines, type SocialProduct } from './social-post';
 
 const product: SocialProduct = {
   name: 'Mochila maternal', description: 'Muy cómoda. Tiene tres bolsillos.', categories: ['Bolsos y mochilas'],
-  price: { label: '$35.000', before: '$40.000', transfer: '$30.000' },
+  price: { label: '$35.000', before: '$40.000', discount: 13, transfer: '$30.000' },
   url: 'https://www.tienda.test/productos/mochila', site: 'tienda.test', storeName: 'Mi Tienda',
 };
 const base = { price: 4000000, priceOffer: 3500000, priceTransfer: null, variants: [] };
 
 describe('getSocialPrice', () => {
   it('shows the offer, the previous price and what a transfer costs', () => {
-    expect(getSocialPrice(base, 10)).toEqual({ label: '$35.000', before: '$40.000', transfer: '$31.500' });
+    expect(getSocialPrice(base, 10)).toEqual({ label: '$35.000', before: '$40.000', discount: 13, transfer: '$31.500' });
     expect(getSocialPrice({ ...base, priceTransfer: 3000000 }, 10)?.transfer).toBe('$30.000');
   });
 
@@ -21,7 +21,7 @@ describe('getSocialPrice', () => {
 
   it('says "Desde" when variants have different prices', () => {
     const variants = [{ price: 1000, priceOffer: null }, { price: 2000, priceOffer: null }, { price: 0, priceOffer: null }];
-    expect(getSocialPrice({ price: null, priceOffer: null, priceTransfer: null, variants }, 10)).toEqual({ label: 'Desde $10', before: null, transfer: null });
+    expect(getSocialPrice({ price: null, priceOffer: null, priceTransfer: null, variants }, 10)).toEqual({ label: 'Desde $10', before: null, discount: null, transfer: null });
   });
 
   it('has no price when it is on request', () => {
@@ -49,6 +49,22 @@ describe('buildSocialText', () => {
     const text = buildSocialText('instagram', { ...product, description: '' }, true);
     expect(text).toMatch(/#MiTienda #BolsosYMochilas$/);
     expect(text).not.toMatch(/\n{3}/);
+  });
+});
+
+describe('link to the product', () => {
+  it('explains where the link goes in each network', () => {
+    expect(getLinkHelp('instagram', 'story')).toContain('sticker');
+    expect(getLinkHelp('instagram', 'post')).toContain('perfil');
+    expect(getLinkHelp('facebook', 'post')).toContain('texto');
+    expect(getLinkHelp('facebook', 'story')).not.toContain('ya va');
+    expect(getLinkHelp('tiktok', 'story')).toContain('perfil');
+  });
+
+  it('copies the link for stories, which have no text, and the text otherwise', () => {
+    expect(getShareClipboard('instagram', 'story', 'Texto', product.url)).toEqual({ value: product.url, isLink: true });
+    expect(getShareClipboard('instagram', 'post', 'Texto', product.url)).toEqual({ value: 'Texto', isLink: false });
+    expect(getShareClipboard('tiktok', 'story', 'Texto', product.url)).toEqual({ value: 'Texto', isLink: false });
   });
 });
 
