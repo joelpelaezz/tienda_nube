@@ -289,7 +289,7 @@ export default function ProductCard({
                    <span className="product-card-price-original">{formatPrice(displayedPresentation.regularPrice)}</span>
                    {getDiscountPercent(displayedPresentation.regularPrice, displayedPresentation.finalPrice) != null && (
                      <span className="product-card-discount-text">
-                       {getDiscountPercent(displayedPresentation.regularPrice, displayedPresentation.finalPrice)} OFF
+                       {getDiscountPercent(displayedPresentation.regularPrice, displayedPresentation.finalPrice)}% OFF
                      </span>
                    )}
                  </div>
@@ -327,7 +327,7 @@ export default function ProductCard({
            ) : (
              <button
                onClick={handleAddToCart}
-               className={`product-card-add-btn ${outOfStock ? 'product-card-add-btn-agotado' : ''}`}
+               className={`product-card-add-btn ${outOfStock ? 'product-card-add-btn-agotado' : ''} ${justAdded ? 'product-card-add-btn--added' : ''}`}
                disabled={outOfStock || requiresVariantSelection || (selectedVariant !== null && !selectedVariantHasPrice)}
              >
                {outOfStock ? 'AGOTADO' : requiresVariantSelection ? 'ELEGÍ UNA VARIANTE' : selectedVariant !== null && !selectedVariantHasPrice ? 'SIN PRECIO' : justAdded ? '✓ AGREGADO' : 'AGREGAR AL CARRITO'}

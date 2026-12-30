@@ -156,6 +156,13 @@ Notifications are not stored: `src/lib/admin/notifications-data.ts` reads them f
 - Emails go through Resend (`src/lib/email.ts`): password recovery and orders. The order texts and the rule for each status are in `src/lib/orders/order-emails.ts`; `queueOrderEmails()` sends them after the answer. Call it from every path that changes an order's status, once the transaction ended. The merchant can turn them off in the checkout options. Replies to messages open the merchant's own mail or WhatsApp. Build those links with `src/lib/contact-links.ts`, which completes Argentine phone numbers.
 - Search text with `matchesText()` / `matchesDigits()` (`src/lib/db-search.ts`), and show dates with `formatDate()` / `formatDateTime()`: the server runs in UTC.
 
+### Store look and motion
+
+`src/app/globals.css` has the base styles and `src/app/storefront.css`, loaded after it, the depth and motion: three shadow heights (`--depth-1/2/3`), buttons drawn as physical keys (`--key-edge`) and the slanted cut of the product card repeated between sections. There is no animation library.
+
+- Scroll effects are CSS only (`animation-timeline: view()`), inside `@supports` and `prefers-reduced-motion: no-preference`; without them everything is simply visible. They move `translate`, because hovering uses `transform`.
+- `CartDrawer` leaves the page on `animationend`, so its closing animation must always exist, even with reduced motion (1 ms).
+
 ### Admin shell
 
 The menu and the topbar search are both driven by `src/lib/admin/navigation.ts`: sections with their options, some of them order queues (`/admin/ventas?status=…`). The settings pages take their name and address from `configuracion/sections.ts`, and every one must be in the menu, because the settings area has no menu of its own. Its test fails if an entry points to a missing or `ComingSoon` page, so unfinished sections stay out of the menu. Use `formatPrice()` from `src/lib/utils/format.ts` for amounts instead of a local formatter. Customer-facing overlays go inside `StorefrontOnly` in the root layout.

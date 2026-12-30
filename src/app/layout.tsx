@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import './storefront.css';
 import CookieBar from '@/components/CookieBar';
 import QuickShopProvider from '@/components/QuickShopProvider';
 import Providers from '@/components/Providers';

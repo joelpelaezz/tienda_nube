@@ -36,6 +36,7 @@ export default function ProductGallery({ images, productName, badge, discount, p
       <div className="detalle-main-image">
         {mainImage && (
           <ImageZoom
+            key={mainImage.url}
             src={mainImage.url}
             alt={mainImage.alt || productName}
             containerClassName="w-full h-full"

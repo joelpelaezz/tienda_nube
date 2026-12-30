@@ -2,6 +2,7 @@ import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import CartDrawer from '@/components/CartDrawer';
 import ProductActions from '@/components/ProductActions';
+import StoreIcon from '@/components/StoreIcon';
 import ProductCard from '@/components/ProductCard';
 import SocialSection from '@/components/social/SocialSection';
 import ProductGallery from '@/components/ProductGallery';
@@ -20,7 +21,7 @@ import { getSettings } from '@/app/admin/configuracion/actions';
 import { getStorePaymentMethods } from '@/lib/store-payments';
 import { getPublicShippingMethods } from '@/lib/public-shipping';
 import { getProductJsonLd, serializeJsonLd, toAbsoluteUrl } from '@/lib/seo';
-import { getPricePresentation, isSellablePrice } from '@/lib/products/pricing';
+import { getDiscountPercent, getPricePresentation, isSellablePrice } from '@/lib/products/pricing';
 
 interface ProductPageProps {
   params: Promise<{
@@ -213,6 +214,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
     regularPrice: product.price,
     offerPrice: product.priceOffer,
   });
+  const discountPercent = getDiscountPercent(productPresentation.regularPrice, productPresentation.finalPrice);
   const paymentReferencePrice = variants.length === 0
     ? (isSellablePrice(productPresentation.finalPrice) ? productPresentation.finalPrice : null)
     : variants
@@ -295,8 +297,8 @@ export default async function ProductPage({ params }: ProductPageProps) {
                     )}
                     <div className="detalle-price-row">
                       <span className="detalle-price-offer">{formatPrice(productPresentation.finalPrice)}</span>
-                      {product.discount && (
-                        <span className="detalle-discount-badge">{product.discount} OFF</span>
+                      {discountPercent != null && (
+                        <span className="detalle-discount-badge">{discountPercent}% OFF</span>
                       )}
                     </div>
                   </>
@@ -317,12 +319,12 @@ export default async function ProductPage({ params }: ProductPageProps) {
             {/* Info de cuotas */}
             {paymentReferencePrice != null && activePaymentMethods.length > 0 && <div className="detalle-installments">
               {hasInstallmentsPayment && <div className="detalle-installment-row">
-                <span className="detalle-installment-icon">💳</span>
+                <span className="detalle-installment-icon"><StoreIcon name="card" size={20} /></span>
                 <span>12 CUOTAS DE {formatPrice(Math.round(paymentReferencePrice! / 12))}</span>
               </div>}
                 {transferPayment?.discountPercent != null && transferPayment.discountPercent > 0 && (
                 <div className="detalle-transfer-info">
-                  <span className="detalle-transfer-icon">💵</span>
+                  <span className="detalle-transfer-icon"><StoreIcon name="transfer" size={20} /></span>
                   <span>{transferPayment.discountPercent}% de descuento pagando con Transferencia o depósito</span>
                 </div>
               )}
@@ -374,7 +376,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
             {/* Compra protegida */}
             <div className="detalle-trust">
               <div className="detalle-trust-item">
-                <span className="detalle-trust-icon">🔒</span>
+                <span className="detalle-trust-icon"><StoreIcon name="shield" size={22} /></span>
                 <div>
                   <strong>Compra protegida</strong>
                   <p>Tus datos cuidados durante toda la compra.</p>
@@ -385,7 +387,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
             {/* Cambios y devoluciones */}
             <div className="detalle-trust">
               <div className="detalle-trust-item">
-                <span className="detalle-trust-icon">🔄</span>
+                <span className="detalle-trust-icon"><StoreIcon name="exchange" size={22} /></span>
                 <div>
                   <strong>Cambios y devoluciones</strong>
                   <p>Si no te gusta, podés cambiarlo por otro o devolverlo.</p>
