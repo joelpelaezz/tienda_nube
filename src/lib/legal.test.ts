@@ -31,4 +31,8 @@ describe('default legal texts', () => {
     expect(getDefaultPrivacy(store)).toContain('hola@tienda.com');
     expect(getDefaultPrivacy({ ...store, storeEmail: '' })).toContain('página de contacto');
   });
+  it('tells about Google Analytics only when the store uses it', () => {
+    expect(getDefaultPrivacy(store)).not.toContain('Analytics');
+    expect(getDefaultPrivacy({ ...store, googleAnalyticsId: 'G-ABC123' })).toContain('Google Analytics');
+  });
 });

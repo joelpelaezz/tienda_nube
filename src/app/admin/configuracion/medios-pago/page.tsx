@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
+import { getPaymentLogo } from '@/lib/payment-logos';
 import { getMercadoPagoReady, getPaymentMethods, getSettings, savePaymentMethods, saveSettings } from '../actions';
 import { TextField } from '../components/fields';
 import { getAliasError, getCbuError, hasBankDetails } from '@/lib/bank-transfer';
@@ -17,15 +18,15 @@ type EditableMethod = {
   logoUrl: string | null;
 };
 
-const DEFAULT_PAYMENT_METHODS: Omit<EditableMethod, 'isActive' | 'discountPercent' | 'position'>[] = [
-  { id: 'visa', name: 'Visa', type: 'card', logoUrl: 'https://d26lpennugtm8s.cloudfront.net/assets/common/img/logos/payment/new_logos_payment/visa@2x.png' },
-  { id: 'mastercard', name: 'Mastercard', type: 'card', logoUrl: 'https://d26lpennugtm8s.cloudfront.net/assets/common/img/logos/payment/new_logos_payment/mastercard@2x.png' },
-  { id: 'amex', name: 'American Express', type: 'card', logoUrl: 'https://d26lpennugtm8s.cloudfront.net/assets/common/img/logos/payment/new_logos_payment/amex@2x.png' },
-  { id: 'diners', name: 'DINERS', type: 'card', logoUrl: 'https://d26lpennugtm8s.cloudfront.net/assets/common/img/logos/payment/new_logos_payment/diners@2x.png' },
-  { id: 'mercadopago', name: 'Mercado Pago', type: 'gateway', logoUrl: 'https://d26lpennugtm8s.cloudfront.net/assets/common/img/logos/payment/new_logos_payment/mercadopago@2x.png' },
-  { id: 'transferencia', name: 'Transferencia bancaria', type: 'bank_transfer', logoUrl: null },
-  { id: 'pagofacil', name: 'Pago Fácil', type: 'cash', logoUrl: 'https://d26lpennugtm8s.cloudfront.net/assets/common/img/logos/payment/new_logos_payment/pagofacil@2x.png' },
-  { id: 'rapipago', name: 'RapiPago', type: 'cash', logoUrl: 'https://d26lpennugtm8s.cloudfront.net/assets/common/img/logos/payment/new_logos_payment/rapipago@2x.png' },
+const DEFAULT_PAYMENT_METHODS: Omit<EditableMethod, 'isActive' | 'discountPercent' | 'position' | 'logoUrl'>[] = [
+  { id: 'visa', name: 'Visa', type: 'card' },
+  { id: 'mastercard', name: 'Mastercard', type: 'card' },
+  { id: 'amex', name: 'American Express', type: 'card' },
+  { id: 'diners', name: 'DINERS', type: 'card' },
+  { id: 'mercadopago', name: 'Mercado Pago', type: 'gateway' },
+  { id: 'transferencia', name: 'Transferencia bancaria', type: 'bank_transfer' },
+  { id: 'pagofacil', name: 'Pago Fácil', type: 'cash' },
+  { id: 'rapipago', name: 'RapiPago', type: 'cash' },
 ];
 
 const SECTIONS: { type: string; label: string }[] = [
@@ -58,7 +59,7 @@ export default function MediosPagoPage() {
           id: fallback.id,
           name: fallback.name,
           type: fallback.type,
-          logoUrl: fallback.logoUrl,
+          logoUrl: getPaymentLogo(fallback.id),
           isActive: existing?.isActive ?? false,
           discountPercent: existing?.discountPercent ?? null,
           position: existing?.position ?? DEFAULT_PAYMENT_METHODS.indexOf(fallback),

@@ -7,19 +7,38 @@ import { db } from '@/lib/db';
 import { products, categories, productCategories, productImages, productVariants, productVariantOptions, variantOptions, variantTypes } from '@/drizzle/schema';
 import { eq, desc, asc, and, or, ilike, sql, inArray } from 'drizzle-orm';
 import Link from 'next/link';
+import { cache } from 'react';
 import type { ProductCardData } from '@/types/product';
 import type { Metadata } from 'next';
+import { getCatalogSeo, getCategoryPath } from '@/lib/products/catalog-seo';
+import { getBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 import { getSettings } from '@/app/admin/configuracion/actions';
 import { getStorePaymentMethods } from '@/lib/store-payments';
 import { getVariantColorMetadata } from '@/lib/products/variant-color-metadata';
 
-export async function generateMetadata(): Promise<Metadata> {
+export async function generateMetadata({ searchParams }: CatalogPageProps): Promise<Metadata> {
+  const params = await searchParams;
+  const [{ publicSiteUrl, storeName }, category, { products: productsList }] = await Promise.all([
+    getSettings(), getCategory(params.categoria), getProducts(params),
+  ]);
+  const { title, description, path, index } = getCatalogSeo(params, { storeName: storeName || 'Tendencia Shop', category, hasProducts: productsList.length > 0 });
+  const image = productsList.find((product) => product.imageUrl)?.imageUrl;
   return {
-    title: 'Productos - Tendencia Shop',
-    description: 'Explorá todos nuestros productos capibara.',
-    alternates: { canonical: `${(await getSettings()).publicSiteUrl}/productos` },
+    title,
+    description,
+    metadataBase: new URL(publicSiteUrl),
+    alternates: { canonical: `${publicSiteUrl}${path}` },
+    ...(index ? {} : { robots: { index: false, follow: true } }),
+    openGraph: { title, description, url: `${publicSiteUrl}${path}`, type: 'website', locale: 'es_AR', ...(image ? { images: [image] } : {}) },
   };
 }
+
+const getCategory = cache(async (slug: string | undefined) => {
+  if (!slug) return null;
+  const [category] = await db.select({ id: categories.id, name: categories.name, slug: categories.slug })
+    .from(categories).where(eq(categories.slug, slug)).limit(1);
+  return category ?? null;
+});
 
 interface CatalogPageProps {
   searchParams: Promise<{
@@ -42,7 +61,13 @@ const cardPrice = sql`nullif(coalesce(${products.priceOffer}, ${products.price},
     and (${products.productType} = 'digital' or coalesce(pv.stock, 0) > pv.reserved_stock)
 )), 0)`;
 
-async function getProducts(params: Awaited<CatalogPageProps['searchParams']>) {
+type CatalogParams = Awaited<CatalogPageProps['searchParams']>;
+
+/** The page and its metadata ask for the same list: it is read once per request. The key is a text because each one gets its own object. */
+const getProducts = (params: CatalogParams) => loadProducts(JSON.stringify(params));
+
+const loadProducts = cache(async (key: string) => {
+  const params: CatalogParams = JSON.parse(key);
   const { q, categoria, color, disfraz, tamano, precio_desde, precio_hasta, orden, page } = params;
   const limit = 21;
   const currentPage = Math.max(1, Number.parseInt(page || '1', 10) || 1);
@@ -52,7 +77,7 @@ async function getProducts(params: Awaited<CatalogPageProps['searchParams']>) {
     const conditions = [];
 
     if (categoria) {
-      const [category] = await db.select({ id: categories.id }).from(categories).where(eq(categories.slug, categoria)).limit(1);
+      const category = await getCategory(categoria);
       if (!category) return { products: [] as ProductCardData[], totalPages: 0, currentPage: 1 };
       conditions.push(sql`exists (
            select 1 from product_categories pc
@@ -195,7 +220,7 @@ async function getProducts(params: Awaited<CatalogPageProps['searchParams']>) {
     console.error('Error fetching products:', error);
     return { products: [] as ProductCardData[], totalPages: 0, currentPage: 1 };
   }
-}
+});
 
 async function getCategories() {
   try {
@@ -250,6 +275,12 @@ export default async function CatalogPage({ searchParams }: CatalogPageProps) {
   const storeSettings = await getSettings();
   const paymentMethods = await getStorePaymentMethods(storeSettings);
   const showTransferPayment = paymentMethods.some((method) => method.id === 'transferencia');
+  const category = await getCategory(params.categoria);
+  const steps = [
+    { name: 'Inicio', path: '/' },
+    { name: 'Productos', path: '/productos' },
+    ...(category ? [{ name: category.name, path: getCategoryPath(category.slug) }] : []),
+  ];
   const buildFilterHref = (key: string, value?: string, removeKeys: string[] = []) => {
     const next = new URLSearchParams();
     for (const [param, paramValue] of Object.entries(params)) {
@@ -257,7 +288,7 @@ export default async function CatalogPage({ searchParams }: CatalogPageProps) {
     }
     if (value) next.set(key, value);
     const query = next.toString();
-    return `/productos/${query ? `?${query}` : ''}`;
+    return `/productos${query ? `?${query}` : ''}`;
   };
 
   const activeFilters = [
@@ -276,6 +307,7 @@ export default async function CatalogPage({ searchParams }: CatalogPageProps) {
 
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(getBreadcrumbJsonLd(steps, storeSettings.publicSiteUrl)) }} />
       <Header />
       <CartDrawer />
 
@@ -284,14 +316,20 @@ export default async function CatalogPage({ searchParams }: CatalogPageProps) {
         <nav className="catalogo-breadcrumb">
           <Link href="/" className="hover:text-primary">Inicio</Link>
           <span className="catalogo-breadcrumb-sep">&gt;</span>
-          <span className="text-primary">Productos</span>
+          {category ? (
+            <>
+              <Link href="/productos" className="hover:text-primary">Productos</Link>
+              <span className="catalogo-breadcrumb-sep">&gt;</span>
+              <span className="text-primary">{category.name}</span>
+            </>
+          ) : <span className="text-primary">Productos</span>}
         </nav>
 
         {/* Titulo */}
-        <h1 className="catalogo-title text-center mb-6">PRODUCTOS</h1>
+        <h1 className="catalogo-title text-center mb-6 uppercase">{category?.name ?? 'Productos'}</h1>
 
         {/* Ordenar por */}
-        <form className="catalogo-sort" action="/productos/" method="GET">
+        <form className="catalogo-sort" action="/productos" method="GET">
           {Object.entries(params).filter(([key, value]) => key !== 'orden' && key !== 'page' && value).map(([key, value]) => (
             <input key={key} type="hidden" name={key} value={value} />
           ))}
@@ -310,7 +348,7 @@ export default async function CatalogPage({ searchParams }: CatalogPageProps) {
           <section className="catalogo-active-filters" aria-label="Filtros activos">
             <div className="catalogo-active-filters-header">
               <span className="catalogo-active-filters-title">Filtros activos</span>
-              <Link href="/productos/" className="catalogo-active-filters-clear">Limpiar todos</Link>
+              <Link href="/productos" className="catalogo-active-filters-clear">Limpiar todos</Link>
             </div>
             <div className="catalogo-active-filters-list">
               {activeFilters.map((filter) => (
@@ -390,7 +428,7 @@ export default async function CatalogPage({ searchParams }: CatalogPageProps) {
               {/* Precio */}
               <div className="catalogo-filter">
                 <h4 className="catalogo-filter-title">Precio</h4>
-                <form action="/productos/" method="GET">
+                <form action="/productos" method="GET">
                   {Object.entries(params).filter(([key, value]) => !['precio_desde', 'precio_hasta', 'page'].includes(key) && value).map(([key, value]) => (
                     <input key={key} type="hidden" name={key} value={value} />
                   ))}
@@ -415,7 +453,7 @@ export default async function CatalogPage({ searchParams }: CatalogPageProps) {
             {productsList.length === 0 ? (
               <div className="text-center py-16 text-gray-400">
                 <p className="text-lg">No se encontraron productos</p>
-                <Link href="/productos/" className="btn btn-primary mt-4">Ver todos</Link>
+                <Link href="/productos" className="btn btn-primary mt-4">Ver todos</Link>
               </div>
             ) : (
               <div className="products-grid products-grid--masonry">

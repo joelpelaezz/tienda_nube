@@ -2,6 +2,7 @@
 export type LegalStoreData = {
   storeName: string; storeEmail: string; storePhone: string; storeAddress: string;
   legalName: string; legalTaxId: string; orderExpiryDays: number;
+  googleAnalyticsId?: string;
 };
 
 export type LegalBlock = { type: 'heading' | 'paragraph'; text: string } | { type: 'list'; items: string[] };
@@ -25,6 +26,8 @@ export function parseLegalText(text: string): LegalBlock[] {
   }
   return blocks;
 }
+
+const ANALYTICS_TEXT = 'Si lo aceptás, también usamos Google Analytics para saber cuánta gente visita la tienda, qué productos mira y qué compra. Usa cookies propias y Google recibe esos datos, que pueden guardarse fuera de la Argentina. No le enviamos tu nombre, tu email, tu teléfono ni tu dirección, y no los usamos para mostrarte publicidad. Podés cambiar tu respuesta cuando quieras desde esta página.';
 
 const getStoreName = (store: LegalStoreData) => store.storeName || 'esta tienda';
 
@@ -93,7 +96,8 @@ Solo con los servicios necesarios para que la tienda funcione: el alojamiento de
 Nunca vemos ni guardamos los datos de tu tarjeta: los cargás directamente en Mercado Pago.
 
 ## Cookies
-Usamos las cookies necesarias para mantener tu sesión iniciada. El carrito se guarda en tu navegador. La página de contacto muestra un mapa de Google, que puede usar sus propias cookies.
+Usamos las cookies necesarias para mantener tu sesión iniciada. El carrito se guarda en tu navegador. La página de contacto muestra un mapa de Google, que puede usar sus propias cookies.${store.googleAnalyticsId ? `
+${ANALYTICS_TEXT}` : ''}
 
 ## Tus derechos
 Podés pedir ver, corregir, actualizar o borrar tus datos ${getContact(store)}.

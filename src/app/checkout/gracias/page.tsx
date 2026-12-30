@@ -9,11 +9,13 @@ import { getPaymentDeadline } from '@/lib/orders/expiry';
 import { PAID_STATUSES } from '@/lib/orders/status';
 import { formatDateTime, formatPrice } from '@/lib/utils/format';
 import { db } from '@/lib/db';
-import { orders } from '@/drizzle/schema';
+import { orderItems, orders } from '@/drizzle/schema';
 import { and, eq } from 'drizzle-orm';
 import { getCurrentSession } from '@/lib/auth';
 import { hasBankDetails } from '@/lib/bank-transfer';
 import { parsePositiveId } from '@/lib/payment-security';
+import { TrackPurchase } from '@/components/TrackEvent';
+import { toAnalyticsItem } from '@/lib/analytics';
 import CopyButton from './CopyButton';
 import { getSettings } from '@/app/admin/configuracion/actions';
 
@@ -40,6 +42,13 @@ export default async function CheckoutGraciasPage({
     : [];
   const isApproved = paymentStatus === 'approved' || PAID_STATUSES.some((status) => status === order?.status);
   const isProcessing = order?.status === 'pending' && (paymentStatus === 'pending' || paymentStatus === 'in_process');
+  // Other methods are measured when the order is placed.
+  const paidItems = orderId && order && isApproved && order.paymentMethod === 'mercadopago'
+    ? await db
+        .select({ id: orderItems.productId, name: orderItems.productName, price: orderItems.unitPrice, quantity: orderItems.quantity })
+        .from(orderItems)
+        .where(eq(orderItems.orderId, orderId))
+    : [];
   const orderNumber = order?.orderNumber ?? '';
   const total = order?.total ?? 0;
   const deadline = order?.status === 'pending' ? getPaymentDeadline(order.createdAt, storeSettings.orderExpiryDays) : null;
@@ -87,7 +96,7 @@ export default async function CheckoutGraciasPage({
             <Link href={`/mis-pedidos/${orderId}`} className="ch-btn ch-btn-secondary">
               Ver mi pedido
             </Link>
-            <Link href="/productos/" className="ch-btn ch-btn-secondary">
+            <Link href="/productos" className="ch-btn ch-btn-secondary">
               Seguir comprando
             </Link>
           </div>
@@ -104,6 +113,16 @@ export default async function CheckoutGraciasPage({
       <main className="container py-16 text-center">
         {isApproved ? (
           <>
+            {order && paidItems.length > 0 && (
+              <TrackPurchase
+                order={{
+                  orderNumber: order.orderNumber,
+                  total,
+                  paymentMethod: 'mercadopago',
+                  items: paidItems.map((item) => toAnalyticsItem({ ...item, id: item.id ?? item.name })),
+                }}
+              />
+            )}
             <div className="checkout-gracias-icon">
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -184,7 +203,7 @@ export default async function CheckoutGraciasPage({
               Ver mi pedido
             </Link>
           )}
-          <Link href="/productos/" className="ch-btn ch-btn-primary">
+          <Link href="/productos" className="ch-btn ch-btn-primary">
             Seguir comprando
           </Link>
           <Link href="/" className="ch-btn ch-btn-secondary">

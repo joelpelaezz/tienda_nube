@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { getSettings } from '@/app/admin/configuracion/actions';
+import CookiePreferences from '@/components/CookiePreferences';
 import LegalPage from '@/components/LegalPage';
 import { getDefaultPrivacy, parseLegalText } from '@/lib/legal';
 
@@ -13,5 +14,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function Page() {
   const settings = await getSettings();
-  return <LegalPage title="Política de privacidad" blocks={parseLegalText(settings.legalPrivacyText || getDefaultPrivacy(settings))} />;
+  return (
+    <LegalPage title="Política de privacidad" blocks={parseLegalText(settings.legalPrivacyText || getDefaultPrivacy(settings))}>
+      <CookiePreferences />
+    </LegalPage>
+  );
 }

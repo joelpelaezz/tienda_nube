@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getProductJsonLd, serializeJsonLd } from './seo';
+import { getBreadcrumbJsonLd, getMetaDescription, getProductJsonLd, getStoreJsonLd, serializeJsonLd } from './seo';
 
 const base = { name: 'Taza', description: null, images: ['/a.webp', 'https://cdn.com/b.webp'], url: 'https://t.com/productos/taza', siteUrl: 'https://t.com', brand: 'T' };
 
@@ -21,4 +21,28 @@ describe('getProductJsonLd', () => {
 
 it('serializeJsonLd cannot close the script tag', () => {
   expect(serializeJsonLd({ name: '</script><b>' })).not.toContain('<');
+});
+
+describe('getMetaDescription', () => {
+  it('joins the lines and cuts at a word', () => {
+    expect(getMetaDescription('La mochila\n\nLo esencial:\n 3 bolsillos')).toBe('La mochila Lo esencial: 3 bolsillos');
+    const long = getMetaDescription('palabra '.repeat(60));
+    expect(long.length).toBeLessThanOrEqual(160);
+    expect(long).toMatch(/palabra…$/);
+  });
+});
+
+it('getBreadcrumbJsonLd numbers the steps with full addresses', () => {
+  const data = getBreadcrumbJsonLd([{ name: 'Inicio', path: '/' }, { name: 'Taza', path: '/productos/taza' }], 'https://t.com');
+  expect(data.itemListElement).toEqual([
+    { '@type': 'ListItem', position: 1, name: 'Inicio', item: 'https://t.com/' },
+    { '@type': 'ListItem', position: 2, name: 'Taza', item: 'https://t.com/productos/taza' },
+  ]);
+});
+
+it('getStoreJsonLd only tells what the store has configured', () => {
+  const store = { name: 'T', siteUrl: 'https://t.com', logo: '/logo.webp', email: '', phone: '', address: '', profiles: [] };
+  expect(getStoreJsonLd(store)).toEqual({ '@context': 'https://schema.org', '@type': 'OnlineStore', name: 'T', url: 'https://t.com', logo: 'https://t.com/logo.webp' });
+  expect(getStoreJsonLd({ ...store, email: 'a@t.com', phone: '388', address: 'Calle 1', profiles: ['https://facebook.com/t'] }))
+    .toMatchObject({ email: 'a@t.com', telephone: '388', address: 'Calle 1', sameAs: ['https://facebook.com/t'] });
 });

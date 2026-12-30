@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { toAnalyticsItem, trackItems } from '@/lib/analytics';
 
 interface QuickShopProduct {
   id: number;
@@ -77,6 +78,7 @@ export const useCartStore = create<CartState>()(
   addItem: (item) => {
     const quantity = item.quantity ?? 1;
     if (item.availableStock != null && item.availableStock < quantity) return;
+    const before = get().items;
     set((state) => {
       const existingItem = state.items.find(
         (i) => i.id === item.id && (i.variantId ?? null) === (item.variantId ?? null)
@@ -100,6 +102,7 @@ export const useCartStore = create<CartState>()(
         isOpen: true,
       };
     });
+    if (get().items !== before) trackItems('add_to_cart', [toAnalyticsItem({ ...item, quantity })]);
   },
 
   removeItem: (id, variantId) => {

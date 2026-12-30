@@ -33,7 +33,7 @@ export default async function MyOrdersPage() {
       {rows.length === 0 ? (
         <div className="my-orders-empty">
           <p>Todavía no hiciste ningún pedido con esta cuenta.</p>
-          <Link href="/productos/" className="my-orders-btn">Ver productos</Link>
+          <Link href="/productos" className="my-orders-btn">Ver productos</Link>
         </div>
       ) : (
         <ul className="my-orders-list">

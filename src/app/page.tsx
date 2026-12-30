@@ -4,6 +4,9 @@ import Footer from '@/components/Footer';
 import ProductCard from '@/components/ProductCard';
 import CartDrawer from '@/components/CartDrawer';
 import HomeCarousel from '@/components/HomeCarousel';
+import { STORE_LOGO_URL } from '@/lib/brand';
+import { getActiveHomeCarouselSlides } from '@/lib/home-carousel';
+import { getStoreJsonLd, serializeJsonLd } from '@/lib/seo';
 import { SolidIcon } from '@/components/StoreIcon';
 import { SocialIcon } from '@/components/social/SocialLinks';
 import HomeBanner from '@/components/HomeBanner';
@@ -22,10 +25,17 @@ import { getVariantColorMetadata } from '@/lib/products/variant-color-metadata';
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata(): Promise<Metadata> {
+  const [settings, slides] = await Promise.all([getSettings(), getHomeCarouselSlides()]);
+  const { publicSiteUrl, homeSeoTitle: title, homeSeoDescription: description, storeName } = settings;
+  const image = settings.socialShareImageUrl || getActiveHomeCarouselSlides(slides)[0]?.imageUrl;
   return {
-    title: 'Tendencia Shop - Tu estilo capibara, nuestra tendencia',
-    description: 'Descubrí nuestra colección de productos capibara. Envíos a todo el país.',
-    alternates: { canonical: `${(await getSettings()).publicSiteUrl}` },
+    title,
+    description,
+    metadataBase: new URL(publicSiteUrl),
+    alternates: { canonical: publicSiteUrl },
+    ...(settings.googleSiteVerification ? { verification: { google: settings.googleSiteVerification } } : {}),
+    openGraph: { title, description, url: publicSiteUrl, siteName: storeName, type: 'website', locale: 'es_AR', ...(image ? { images: [image] } : {}) },
+    twitter: { card: 'summary_large_image' },
   };
 }
 
@@ -211,12 +221,25 @@ export default async function HomePage() {
   const paymentMethods = await getStorePaymentMethods(storeSettings);
   const showTransferPayment = paymentMethods.some((method) => method.id === 'transferencia');
 
+  const jsonLd = getStoreJsonLd({
+    name: storeName,
+    siteUrl: storeSettings.publicSiteUrl,
+    logo: STORE_LOGO_URL,
+    email: storeSettings.storeEmail,
+    phone: storeSettings.storePhone,
+    address: storeSettings.storeAddress,
+    profiles: getSocialLinks(storeSettings).map(({ url }) => url),
+  });
+
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
       <Header />
       <CartDrawer />
 
       <main>
+        {/* The banner is a picture, so the title is only for search engines and screen readers. */}
+        <h1 className="sr-only">{storeSettings.homeSeoTitle}</h1>
         {/* Banner o Carousel */}
         {homeBanner.isActive && homeBanner.desktopUrl ? (
           <HomeBanner data={homeBanner} />
@@ -254,7 +277,7 @@ export default async function HomePage() {
               ))}
             </div>
             <div className="home-section-action">
-              <Link href="/productos/" className="home-btn-more">
+              <Link href="/productos" className="home-btn-more">
                 VER TODOS LOS PRODUCTOS
               </Link>
             </div>

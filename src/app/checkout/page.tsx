@@ -2,7 +2,8 @@
 
 import './checkout.css';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { toAnalyticsItem, trackItems, trackPurchase } from '@/lib/analytics';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import Link from 'next/link';
@@ -108,6 +109,13 @@ export default function CheckoutPage() {
     coupon: coupon?.valid ? coupon : null,
   });
   const { unitPrices, subtotal, discount, total } = totalsFor(paymentMethod ?? 'whatsapp');
+
+  const checkoutTracked = useRef(false);
+  useEffect(() => {
+    if (checkoutTracked.current || items.length === 0) return;
+    checkoutTracked.current = true;
+    trackItems('begin_checkout', items.map(toAnalyticsItem));
+  }, [items]);
 
   // The answer depends on the cart, the postal code and the total, which changes with the payment method and the coupon.
   const postalCode = isValidPostalCode(form.postalCode) ? normalizePostalCode(form.postalCode) : '';
@@ -266,6 +274,15 @@ export default function CheckoutPage() {
         return;
       }
       setOrderNumber(result.orderNumber);
+      // Mercado Pago orders count when they are paid, on the thank-you page.
+      if (paymentMethod !== 'mercadopago') {
+        trackPurchase({
+          orderNumber: result.orderNumber,
+          total: result.total,
+          paymentMethod,
+          items: items.map((item, index) => toAnalyticsItem({ ...item, price: unitPrices[index] })),
+        });
+      }
       setOrderTotal(result.total);
 
       if (paymentMethod === 'transferencia') {
@@ -315,7 +332,7 @@ export default function CheckoutPage() {
         <main className="container py-16 text-center">
           <h1 className="ch-title">Tu carrito está vacío</h1>
           <p className="ch-empty-sub">Agregá productos antes de ir al checkout.</p>
-          <Link href="/productos/" className="ch-btn ch-btn-primary">
+          <Link href="/productos" className="ch-btn ch-btn-primary">
             Ver productos
           </Link>
         </main>

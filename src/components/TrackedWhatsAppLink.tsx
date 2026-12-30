@@ -1,5 +1,7 @@
 'use client';
 
+import { trackEvent } from '@/lib/analytics';
+
 interface TrackedWhatsAppLinkProps extends React.AnchorHTMLAttributes<HTMLAnchorElement> {
   source: string;
   children: React.ReactNode;
@@ -17,6 +19,7 @@ export default function TrackedWhatsAppLink({ source, children, onClick, name, p
       body: JSON.stringify({ source, href: props.href, name, phone, productId, orderId }),
       keepalive: true,
     }).catch(() => undefined);
+    trackEvent('whatsapp_click', { source });
     onClick?.(event);
   };
 

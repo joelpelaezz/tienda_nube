@@ -69,7 +69,7 @@ export const ADMIN_NAV_SECTIONS: AdminNavSection[] = [
   {
     label: 'Tienda online',
     icon: 'store',
-    items: ['banner-carrusel', 'franja-promocional', 'redes-compartir', 'whatsapp', 'footer', 'paginas-legales'].map(setting),
+    items: ['banner-carrusel', 'franja-promocional', 'redes-compartir', 'google', 'whatsapp', 'footer', 'paginas-legales'].map(setting),
   },
   {
     label: 'Configuración',

@@ -20,7 +20,9 @@ import type { Metadata } from 'next';
 import { getSettings } from '@/app/admin/configuracion/actions';
 import { getStorePaymentMethods } from '@/lib/store-payments';
 import { getPublicShippingMethods } from '@/lib/public-shipping';
-import { getProductJsonLd, serializeJsonLd, toAbsoluteUrl } from '@/lib/seo';
+import { TrackProductView } from '@/components/TrackEvent';
+import { toAnalyticsItem } from '@/lib/analytics';
+import { getBreadcrumbJsonLd, getMetaDescription, getProductJsonLd, serializeJsonLd, toAbsoluteUrl } from '@/lib/seo';
 import { getDiscountPercent, getPricePresentation, isSellablePrice } from '@/lib/products/pricing';
 
 interface ProductPageProps {
@@ -170,16 +172,17 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
   const shareSettings = await getSettings();
   const publicSiteUrl = shareSettings.publicSiteUrl;
   const shareUrl = `${publicSiteUrl}/productos/${product.slug}`;
-  const shareText = shareSettings.socialShareText.replace('{product}', product.name);
   const shareImageUrl = toAbsoluteUrl(shareSettings.socialShareImageUrl || product.imageUrl || '', publicSiteUrl);
+  const storeName = shareSettings.storeName || 'Tendencia Shop';
+  const description = getMetaDescription(product.seoDescription || product.description || `Comprá ${product.name} en ${storeName}`);
   return {
-    title: product.seoTitle || `${product.name} - Tendencia Shop`,
-    description: product.seoDescription || product.description || `Comprá ${product.name} en Tendencia Shop`,
+    title: product.seoTitle || `${product.name} - ${storeName}`,
+    description,
     metadataBase: new URL(publicSiteUrl),
     alternates: { canonical: shareUrl },
     openGraph: {
       title: product.seoTitle || product.name,
-      description: product.seoDescription || product.description || `Comprá ${product.name} en Tendencia Shop`,
+      description,
       url: shareUrl,
       ...(shareImageUrl ? { images: [{ url: shareImageUrl, alt: product.name }] } : {}),
     },
@@ -255,6 +258,15 @@ export default async function ProductPage({ params }: ProductPageProps) {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(getBreadcrumbJsonLd([
+          { name: 'Inicio', path: '/' },
+          { name: 'Productos', path: '/productos' },
+          { name: product.name, path: `/productos/${product.slug}` },
+        ], publicSiteUrl)) }}
+      />
+      <TrackProductView item={toAnalyticsItem({ id: product.id, name: product.name, price: paymentReferencePrice })} />
       <Header />
       <CartDrawer />
 
@@ -263,7 +275,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
         <nav className="detalle-breadcrumb">
           <Link href="/" className="hover:text-primary">Inicio</Link>
           <span className="detalle-breadcrumb-sep">&gt;</span>
-          <Link href="/productos/" className="hover:text-primary">Productos</Link>
+          <Link href="/productos" className="hover:text-primary">Productos</Link>
           <span className="detalle-breadcrumb-sep">&gt;</span>
           <span className="text-primary">{product.name}</span>
         </nav>
