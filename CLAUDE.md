@@ -122,6 +122,10 @@ Creating and editing a product share one client form, `src/components/admin/prod
 - Variants are matched by id and hidden (`is_visible = false`) when removed, never deleted. The stock of existing variants only changes from the inventory section.
 - Renaming a product keeps its slug.
 
+### Sharing on social networks
+
+`/admin/productos/<id>/compartir` builds the picture and the text of a post, and the merchant publishes them by hand (TikTok does not accept tools made for one's own account). Texts, prices, formats and networks are in `src/lib/products/social-post.ts`. The picture is drawn in the browser as a JPEG, because Instagram takes no WebP, and photos are loaded through `/_next/image`: from another origin the canvas could not be exported.
+
 ### Product list
 
 `/admin/productos` reads the whole catalog and applies the rules in `src/lib/products/listing.ts` (available stock, price range, views, search, sorting). `adjustProductPrices()` there drives both the bulk price preview and the server action.

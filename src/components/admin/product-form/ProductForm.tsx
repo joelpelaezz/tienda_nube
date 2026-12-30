@@ -172,6 +172,7 @@ export default function ProductForm({ product, categories, variantTypes, justCre
         <div className="admin-edit-header-actions">
           {!isNew && canDelete && <DeleteProductButton productId={saved.id} onDeleting={() => { allowLeave.current = true; }} onError={(form) => showErrors({ form })} />}
           {!isNew && saved.isVisible && <Link href={`/productos/${saved.slug}`} target="_blank" className="admin-btn admin-btn-secondary admin-btn-sm">Ver en tienda</Link>}
+          {!isNew && saved.isVisible && <Link href={`/admin/productos/${saved.id}/compartir`} className="admin-btn admin-btn-secondary admin-btn-sm">Compartir en redes</Link>}
           <button type="submit" className="admin-btn admin-btn-primary admin-btn-sm" disabled={saving || isUploading}>{saveLabel}</button>
         </div>
       </header>
